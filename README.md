@@ -3,3 +3,45 @@
 SpinPlan helps amateur-league table tennis coaches prepare the meeting where a
 half-season's match dates are agreed. Players mark the days they cannot play;
 the coach sees which match days are possible and how strong the team would be.
+
+## Technology
+
+A single Go binary serves the JSON API and the embedded React frontend, and
+stores its data in PostgreSQL. Pending database migrations run at startup.
+
+| Path | Content |
+| --- | --- |
+| `cmd/spinplan` | Entry point |
+| `internal/server` | HTTP routes |
+| `internal/database` | Connection and migrations |
+| `internal/web` | Embeds the frontend build |
+| `frontend` | React, TypeScript, Vite, Tailwind CSS |
+
+Code, comments and documentation are in English. The user interface is in
+German; its texts live in `frontend/src/i18n`.
+
+## Development
+
+You need Go 1.27, Node.js 22.12 or newer, and Docker for the database.
+
+```sh
+npm --prefix frontend ci
+make db                       # PostgreSQL on localhost:5432
+make run                      # API on http://localhost:8080
+npm --prefix frontend run dev # Frontend on http://localhost:5173
+```
+
+Run `make lint`, `make test` and `make e2e` before opening a pull request.
+The browser tests need `npx playwright install chromium` in `frontend` once.
+Without `TEST_DATABASE_URL`, a plain `go test ./...` skips the database tests;
+the Makefile sets it to the development database, where each test uses its own
+temporary schema.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | required | PostgreSQL connection URL |
+| `PORT` | `8080` | HTTP port |
+
+`GET /api/health` returns 200 when the database answers and 503 otherwise.
