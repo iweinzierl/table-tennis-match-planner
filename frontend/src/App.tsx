@@ -1,46 +1,75 @@
-import okIcon from "@material-symbols/svg-400/outlined/check_circle.svg";
-import errorIcon from "@material-symbols/svg-400/outlined/error.svg";
-import loadingIcon from "@material-symbols/svg-400/outlined/hourglass_empty.svg";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, api, type Setup } from "./api";
+import { Alert } from "./components/Alert";
 import { AppHeader } from "./components/AppHeader";
-import { Icon } from "./components/Icon";
+import { Button } from "./components/Button";
 import { messages } from "./i18n";
-import { type Health, useHealth } from "./useHealth";
+import { LoginPage } from "./LoginPage";
+import { SetupPage } from "./setup/SetupPage";
 
-const statusStyles: Record<Health, { icon: string; className: string }> = {
-  loading: {
-    icon: loadingIcon,
-    className: "bg-surface-container text-on-surface-variant",
-  },
-  ok: { icon: okIcon, className: "bg-surface-variant text-primary" },
-  error: {
-    icon: errorIcon,
-    className: "bg-error-container text-on-error-container",
-  },
-};
+type State =
+  { view: "loading" | "failed" | "login" } | { view: "setup"; setup: Setup };
+
+async function load(): Promise<State> {
+  try {
+    const { email } = await api.session();
+    if (email === null) return { view: "login" };
+    return { view: "setup", setup: await api.setup() };
+  } catch {
+    return { view: "failed" };
+  }
+}
 
 export function App() {
-  const health = useHealth();
-  const status = statusStyles[health];
+  const [state, setState] = useState<State>({ view: "loading" });
+  const [logoutFailed, setLogoutFailed] = useState(false);
+
+  const reload = useCallback(async () => setState(await load()), []);
+  const showLogin = useCallback(() => setState({ view: "login" }), []);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
+  async function logout() {
+    setLogoutFailed(false);
+    try {
+      await api.logout();
+      showLogin();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) showLogin();
+      else setLogoutFailed(true);
+    }
+  }
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <AppHeader />
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-gutter-md py-gutter-xl md:px-gutter-lg">
-        <section className="flex flex-col items-start gap-gutter-md rounded-lg bg-surface-container-lowest p-gutter-lg shadow-card">
-          <h1 className="text-balance font-headline text-display-lg-mobile md:text-display-lg">
-            {messages.welcomeTitle}
-          </h1>
-          <p className="max-w-prose text-pretty text-body-lg text-on-surface-variant">
-            {messages.welcomeText}
+      <AppHeader>
+        {state.view === "setup" && (
+          <Button variant="secondary" onClick={logout}>
+            {messages.logout}
+          </Button>
+        )}
+      </AppHeader>
+      <main className="mx-auto w-full max-w-[1120px] flex-1 px-gutter-md py-gutter-lg md:px-gutter-lg md:py-gutter-xl">
+        {logoutFailed && state.view === "setup" && (
+          <Alert>{messages.logoutFailed}</Alert>
+        )}
+        {state.view === "loading" && (
+          <p role="status" className="text-body-lg text-on-surface-variant">
+            {messages.loading}
           </p>
-          <p
-            role="status"
-            className={`inline-flex items-center gap-gutter-sm rounded-full px-gutter-md py-gutter-sm text-label-lg ${status.className}`}
-          >
-            <Icon src={status.icon} />
-            {messages.status[health]}
-          </p>
-        </section>
+        )}
+        {state.view === "failed" && (
+          <div className="flex flex-col items-start gap-gutter-md">
+            <Alert>{messages.loadFailed}</Alert>
+            <Button onClick={reload}>{messages.retry}</Button>
+          </div>
+        )}
+        {state.view === "login" && <LoginPage onLogin={reload} />}
+        {state.view === "setup" && (
+          <SetupPage initial={state.setup} onSessionEnd={showLogin} />
+        )}
       </main>
     </div>
   );

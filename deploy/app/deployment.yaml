@@ -29,6 +29,9 @@ spec:
                 secretKeyRef:
                   name: spinplan-database
                   key: url
+            # Keep the garbage collector below the container's memory limit.
+            - name: GOMEMLIMIT
+              value: 100MiB
           ports:
             - name: http
               containerPort: 8080

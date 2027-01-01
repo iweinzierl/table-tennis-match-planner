@@ -10,6 +10,9 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 )
 
 const healthTimeout = 2 * time.Second
@@ -19,15 +22,25 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Dependencies are the parts of the application that the server exposes.
+type Dependencies struct {
+	DB       Pinger
+	Accounts *account.Service
+	Planning *planning.Service
+	Frontend fs.FS
+}
+
 // New returns the handler for all requests.
-func New(db Pinger, frontend fs.FS) http.Handler {
+func New(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", handleHealth(db))
+	mux.HandleFunc("GET /api/health", handleHealth(deps.DB))
+	(&api{accounts: deps.Accounts, planning: deps.Planning}).register(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
 	})
-	mux.HandleFunc("/", handleFrontend(frontend))
-	return withSecurityHeaders(mux)
+	mux.HandleFunc("/", handleFrontend(deps.Frontend))
+	// Other websites must not be able to send requests with the coach's cookie.
+	return withSecurityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }
 
 func handleHealth(db Pinger) http.HandlerFunc {

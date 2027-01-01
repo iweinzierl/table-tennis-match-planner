@@ -1,0 +1,118 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/database"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/database/dbtest"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
+)
+
+// client calls the API like a browser that keeps its session cookie.
+type client struct {
+	t       *testing.T
+	handler http.Handler
+	cookie  *http.Cookie
+}
+
+func newClient(t *testing.T) *client {
+	t.Helper()
+	pool := dbtest.NewPool(t)
+	if err := database.Migrate(t.Context(), pool); err != nil {
+		t.Fatal(err)
+	}
+	accounts := account.NewService(pool)
+	if err := accounts.SetPassword(t.Context(), "coach@example.com", "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	return &client{t: t, handler: New(Dependencies{
+		DB: pool, Accounts: accounts, Planning: planning.NewService(pool), Frontend: frontend,
+	})}
+}
+
+func (c *client) send(method, target, body string, header ...string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	if c.cookie != nil {
+		req.AddCookie(c.cookie)
+	}
+	rec := httptest.NewRecorder()
+	c.handler.ServeHTTP(rec, req)
+	for _, cookie := range rec.Result().Cookies() {
+		c.cookie = cookie
+	}
+	return rec
+}
+
+func (c *client) expect(status int, content, method, target, body string) {
+	c.t.Helper()
+	rec := c.send(method, target, body)
+	if rec.Code != status || !strings.Contains(rec.Body.String(), content) {
+		c.t.Errorf("%s %s: got %d %s, want %d containing %q", method, target, rec.Code, rec.Body, status, content)
+	}
+}
+
+func (c *client) login() {
+	c.t.Helper()
+	c.expect(204, "", "POST", "/api/session", `{"email":"coach@example.com","password":"correct horse battery"}`)
+}
+
+func TestSessionLifecycle(t *testing.T) {
+	c := newClient(t)
+	c.expect(200, `{"email":null}`, "GET", "/api/session", "")
+	c.expect(401, "invalid_credentials", "POST", "/api/session", `{"email":"coach@example.com","password":"x"}`)
+	c.login()
+	if !c.cookie.HttpOnly || !c.cookie.Secure || c.cookie.SameSite != http.SameSiteLaxMode {
+		t.Errorf("cookie = %+v", c.cookie)
+	}
+	c.expect(200, "coach@example.com", "GET", "/api/session", "")
+
+	session := c.cookie
+	c.expect(204, "", "DELETE", "/api/session", "")
+	if c.cookie.MaxAge >= 0 {
+		t.Error("the cookie was not removed")
+	}
+	c.cookie = session
+	c.expect(401, "no_session", "GET", "/api/setup", "")
+}
+
+func TestSetupRequiresLogin(t *testing.T) {
+	c := newClient(t)
+	c.expect(401, "no_session", "GET", "/api/setup", "")
+	for _, section := range []string{"team", "players", "half-season"} {
+		c.expect(401, "no_session", "PUT", "/api/setup/"+section, "{}")
+	}
+}
+
+func TestSetupIsSavedSectionBySection(t *testing.T) {
+	c := newClient(t)
+	c.login()
+	c.expect(200, `{"team":null,"players":[],"halfSeason":null,"matchDays":[]}`, "GET", "/api/setup", "")
+	c.expect(409, "no_team", "PUT", "/api/setup/players", "[]")
+	c.expect(200, `"name":"TTC"`, "PUT", "/api/setup/team", `{"name":"TTC","league":"","lineupSize":4}`)
+	c.expect(200, `"ttr":1700`, "PUT", "/api/setup/players", `[{"name":"Ada","ttr":1700}]`)
+	c.expect(200, `"matchDays":["2027-01-04"]`, "PUT", "/api/setup/half-season",
+		`{"name":"Rückrunde","startsOn":"2027-01-04","endsOn":"2027-01-10","weekdays":[1],"blockedPeriods":[]}`)
+
+	c.expect(422, "team name is missing", "PUT", "/api/setup/team", `{"name":"","lineupSize":4}`)
+	c.expect(400, "malformed", "PUT", "/api/setup/team", "{")
+	c.expect(400, "malformed", "PUT", "/api/setup/team", `{"name":"`+strings.Repeat("x", maxBodyBytes)+`"}`)
+	c.expect(200, `"name":"TTC"`, "GET", "/api/setup", "")
+}
+
+func TestOtherWebsitesCannotWrite(t *testing.T) {
+	c := newClient(t)
+	c.login()
+	rec := c.send("PUT", "/api/setup/team", `{"name":"TTC","lineupSize":4}`, "Sec-Fetch-Site", "cross-site")
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("status = %d", rec.Code)
+	}
+	c.expect(200, `"team":null`, "GET", "/api/setup", "")
+}
