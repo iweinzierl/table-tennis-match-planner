@@ -7,8 +7,14 @@ const variants = {
     "border border-outline-variant text-primary hover:bg-surface-container-low",
 };
 
+type Variant = keyof typeof variants;
+
+/** Also for links that look like a button. */
+export const buttonStyle = (variant: Variant) =>
+  `inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full px-gutter-lg text-label-lg transition-colors disabled:opacity-60 ${variants[variant]}`;
+
 type ButtonProps = ComponentProps<"button"> & {
-  variant?: keyof typeof variants;
+  variant?: Variant;
 };
 
 export function Button({
@@ -19,7 +25,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex min-h-11 items-center justify-center gap-gutter-sm rounded-full px-gutter-lg text-label-lg transition-colors disabled:opacity-60 ${variants[variant]} ${className}`}
+      className={`${buttonStyle(variant)} ${className}`}
       {...props}
     />
   );

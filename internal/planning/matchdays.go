@@ -19,3 +19,7 @@ func (h HalfSeason) isBlocked(day Date) bool {
 		return !day.Before(p.StartsOn.Time) && !day.After(p.EndsOn.Time)
 	})
 }
+
+func hasNewDays(before, after []Date) bool {
+	return slices.ContainsFunc(after, func(day Date) bool { return !slices.Contains(before, day) })
+}

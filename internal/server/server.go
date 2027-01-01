@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 )
 
@@ -24,17 +25,18 @@ type Pinger interface {
 
 // Dependencies are the parts of the application that the server exposes.
 type Dependencies struct {
-	DB       Pinger
-	Accounts *account.Service
-	Planning *planning.Service
-	Frontend fs.FS
+	DB           Pinger
+	Accounts     *account.Service
+	Planning     *planning.Service
+	Availability *availability.Service
+	Frontend     fs.FS
 }
 
 // New returns the handler for all requests.
 func New(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", handleHealth(deps.DB))
-	(&api{accounts: deps.Accounts, planning: deps.Planning}).register(mux)
+	(&api{accounts: deps.Accounts, planning: deps.Planning, availability: deps.Availability}).register(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
 	})
@@ -100,7 +102,7 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy",
 			"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
-		// Player links will carry a secret in the URL; never pass it on.
+		// Player links carry a secret in the URL; never pass it on.
 		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
 	})

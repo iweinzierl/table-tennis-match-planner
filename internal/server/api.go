@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 )
 
@@ -19,18 +20,28 @@ const (
 )
 
 type api struct {
-	accounts *account.Service
-	planning *planning.Service
+	accounts     *account.Service
+	planning     *planning.Service
+	availability *availability.Service
 }
 
 func (a *api) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/session", a.getSession)
 	mux.HandleFunc("POST /api/session", a.login)
 	mux.HandleFunc("DELETE /api/session", a.logout)
-	mux.HandleFunc("GET /api/setup", a.asCoach(func(http.ResponseWriter, *http.Request, int64) error { return nil }))
-	mux.HandleFunc("PUT /api/setup/team", a.asCoach(save(a.planning.SaveTeam)))
-	mux.HandleFunc("PUT /api/setup/players", a.asCoach(save(a.planning.SavePlayers)))
-	mux.HandleFunc("PUT /api/setup/half-season", a.asCoach(save(a.planning.SaveHalfSeason)))
+
+	mux.HandleFunc("GET /api/setup", a.asCoach(a.getSetup))
+	mux.HandleFunc("PUT /api/setup/team", a.asCoach(saveSetup(a, a.planning.SaveTeam)))
+	mux.HandleFunc("PUT /api/setup/players", a.asCoach(saveSetup(a, a.planning.SavePlayers)))
+	mux.HandleFunc("PUT /api/setup/half-season", a.asCoach(saveSetup(a, a.planning.SaveHalfSeason)))
+
+	mux.HandleFunc("GET /api/availability", a.asCoach(a.getOverview))
+	mux.HandleFunc("PUT /api/availability/{player}", a.asCoach(a.answerAsCoach))
+	mux.HandleFunc("POST /api/availability/{player}/link", a.asCoach(a.createLink))
+
+	// Players have no account. The token of their link identifies them.
+	mux.HandleFunc("GET /api/sheet", a.asPlayer(a.getSheet))
+	mux.HandleFunc("PUT /api/sheet", a.asPlayer(a.answerAsPlayer))
 }
 
 // getSession answers 200 without a session as well, because being logged out
@@ -89,38 +100,42 @@ func (a *api) authenticate(r *http.Request) (account.Coach, error) {
 	return a.accounts.Authenticate(r.Context(), cookie.Value)
 }
 
-// asCoach runs action for the logged-in coach and answers with their setup.
-func (a *api) asCoach(action func(w http.ResponseWriter, r *http.Request, coachID int64) error) http.HandlerFunc {
+// asCoach runs action for the logged-in coach and answers with its result.
+func (a *api) asCoach(
+	action func(w http.ResponseWriter, r *http.Request, coachID int64) (any, error),
+) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		coach, err := a.authenticate(r)
 		if err != nil {
 			writeError(w, r, err)
 			return
 		}
-		if err := action(w, r, coach.ID); err != nil {
-			writeError(w, r, err)
-			return
-		}
-		setup, err := a.planning.Setup(r.Context(), coach.ID)
+		result, err := action(w, r, coach.ID)
 		if err != nil {
 			writeError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, setup)
+		writeJSON(w, http.StatusOK, result)
 	}
 }
 
-// save turns a service method into an action that reads its input from the
-// request body.
-func save[T any](
-	store func(ctx context.Context, coachID int64, input T) error,
-) func(http.ResponseWriter, *http.Request, int64) error {
-	return func(w http.ResponseWriter, r *http.Request, coachID int64) error {
+func (a *api) getSetup(_ http.ResponseWriter, r *http.Request, coachID int64) (any, error) {
+	return a.planning.Setup(r.Context(), coachID)
+}
+
+// saveSetup returns an action that stores one section of the setup.
+func saveSetup[T any](
+	a *api, store func(ctx context.Context, coachID int64, input T) error,
+) func(http.ResponseWriter, *http.Request, int64) (any, error) {
+	return func(w http.ResponseWriter, r *http.Request, coachID int64) (any, error) {
 		var input T
 		if err := readJSON(w, r, &input); err != nil {
-			return err
+			return nil, err
 		}
-		return store(r.Context(), coachID, input)
+		if err := store(r.Context(), coachID, input); err != nil {
+			return nil, err
+		}
+		return a.getSetup(w, r, coachID)
 	}
 }
 
@@ -146,6 +161,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code = http.StatusUnprocessableEntity, "invalid"
 	case errors.Is(err, planning.ErrNoTeam):
 		status, code = http.StatusConflict, "no_team"
+	case errors.Is(err, availability.ErrNoHalfSeason):
+		status, code = http.StatusConflict, "no_half_season"
+	case errors.Is(err, availability.ErrUnknownPlayer):
+		status, code = http.StatusNotFound, "unknown_player"
 	case errors.Is(err, account.ErrNoSession):
 		status, code = http.StatusUnauthorized, "no_session"
 	case errors.Is(err, account.ErrInvalidCredentials):

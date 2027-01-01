@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/config"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
@@ -70,10 +71,11 @@ func run(ctx context.Context) error {
 	srv := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Port),
 		Handler: server.New(server.Dependencies{
-			DB:       pool,
-			Accounts: account.NewService(pool),
-			Planning: planning.NewService(pool),
-			Frontend: web.Files(),
+			DB:           pool,
+			Accounts:     account.NewService(pool),
+			Planning:     planning.NewService(pool),
+			Availability: availability.NewService(pool),
+			Frontend:     web.Files(),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

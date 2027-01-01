@@ -15,6 +15,7 @@ stores its data in PostgreSQL. Pending database migrations run at startup.
 | `internal/server` | HTTP routes |
 | `internal/account` | Coach accounts, login and sessions |
 | `internal/planning` | Team, players, half-season and match days |
+| `internal/availability` | Personal player links and the dates players cannot play |
 | `internal/store` | SQL queries and the code sqlc generates from them |
 | `internal/database` | Connection and migrations |
 | `internal/web` | Embeds the frontend build |
@@ -56,6 +57,13 @@ on `http://localhost`, so use another browser for development.
 
 Add a migration in `internal/database/migrations` and queries in
 `internal/store/queries.sql`, then run `make generate`.
+
+### Personal links
+
+Players have no account. The coach creates a link per player, which ends in
+`/termine#<token>`. Browsers never send the part after `#` to a server, and the
+frontend passes the token in the `Authorization` header, so it stays out of
+logs. The database only holds a hash; a lost link must be replaced.
 
 ## Deployment
 
