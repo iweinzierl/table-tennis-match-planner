@@ -13,6 +13,9 @@ stores its data in PostgreSQL. Pending database migrations run at startup.
 | --- | --- |
 | `cmd/spinplan` | Entry point |
 | `internal/server` | HTTP routes |
+| `internal/account` | Coach accounts, login and sessions |
+| `internal/planning` | Team, players, half-season and match days |
+| `internal/store` | SQL queries and the code sqlc generates from them |
 | `internal/database` | Connection and migrations |
 | `internal/web` | Embeds the frontend build |
 | `frontend` | React, TypeScript, Vite, Tailwind CSS |
@@ -36,6 +39,23 @@ The browser tests need `npx playwright install chromium` in `frontend` once.
 Without `TEST_DATABASE_URL`, a plain `go test ./...` skips the database tests;
 the Makefile sets it to the development database, where each test uses its own
 temporary schema.
+
+### Coach accounts
+
+There is no open registration. Create an account, or change its password, with
+
+```sh
+go run ./cmd/spinplan set-password coach@example.com
+```
+
+It reads `DATABASE_URL` and needs the schema, so start the server once before.
+The session cookie is only sent over HTTPS or to `localhost`; Safari refuses it
+on `http://localhost`, so use another browser for development.
+
+### Database changes
+
+Add a migration in `internal/database/migrations` and queries in
+`internal/store/queries.sql`, then run `make generate`.
 
 ## Deployment
 

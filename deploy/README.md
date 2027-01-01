@@ -40,3 +40,12 @@ Nothing here belongs in Git, because it contains credentials.
 4. If the repository is private, give Argo CD read access to it.
 5. Once the `deploy` branch exists, run
    `kubectl apply -f deploy/argocd/application.yaml`.
+
+## Coach accounts
+
+Create a coach, or change their password, on the VPS. The command asks for the
+password without showing it. Changing a password ends the coach's sessions.
+
+```sh
+kubectl -n spinplan exec -it deploy/spinplan -- /spinplan set-password <email>
+```

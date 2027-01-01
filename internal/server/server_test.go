@@ -23,7 +23,7 @@ var frontend = fstest.MapFS{
 func request(t *testing.T, db Pinger, method, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New(db, frontend).ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	New(Dependencies{DB: db, Frontend: frontend}).ServeHTTP(rec, httptest.NewRequest(method, target, nil))
 	return rec
 }
 

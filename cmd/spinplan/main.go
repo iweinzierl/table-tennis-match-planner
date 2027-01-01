@@ -12,8 +12,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/config"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/server"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/web"
 )
@@ -23,13 +25,10 @@ const shutdownTimeout = 10 * time.Second
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
-	command := run
-	if len(os.Args) > 1 {
-		if os.Args[1] != "healthcheck" || len(os.Args) > 2 {
-			fmt.Fprintln(os.Stderr, "usage: spinplan [healthcheck]")
-			os.Exit(2)
-		}
-		command = healthcheck
+	command, ok := parseCommand(os.Args[1:])
+	if !ok {
+		fmt.Fprintln(os.Stderr, "usage: spinplan [healthcheck | set-password <email>]")
+		os.Exit(2)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -38,6 +37,19 @@ func main() {
 	if err != nil {
 		slog.Error("spinplan failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+func parseCommand(args []string) (func(context.Context) error, bool) {
+	switch {
+	case len(args) == 0:
+		return run, true
+	case len(args) == 1 && args[0] == "healthcheck":
+		return healthcheck, true
+	case len(args) == 2 && args[0] == "set-password":
+		return func(ctx context.Context) error { return setPassword(ctx, args[1]) }, true
+	default:
+		return nil, false
 	}
 }
 
@@ -56,8 +68,13 @@ func run(ctx context.Context) error {
 	}
 
 	srv := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Port),
-		Handler:           server.New(pool, web.Files()),
+		Addr: fmt.Sprintf(":%d", cfg.Port),
+		Handler: server.New(server.Dependencies{
+			DB:       pool,
+			Accounts: account.NewService(pool),
+			Planning: planning.NewService(pool),
+			Frontend: web.Files(),
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
