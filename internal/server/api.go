@@ -35,6 +35,7 @@ func (a *api) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/setup/players", a.asCoach(saveSetup(a, a.planning.SavePlayers)))
 	mux.HandleFunc("PUT /api/setup/half-season", a.asCoach(saveSetup(a, a.planning.SaveHalfSeason)))
 
+	mux.HandleFunc("GET /api/strength", a.asCoach(a.getStrength))
 	mux.HandleFunc("GET /api/availability", a.asCoach(a.getOverview))
 	mux.HandleFunc("PUT /api/availability/{player}", a.asCoach(a.answerAsCoach))
 	mux.HandleFunc("POST /api/availability/{player}/link", a.asCoach(a.createLink))

@@ -125,6 +125,7 @@ func TestPlayerUsesLinkWithoutLogin(t *testing.T) {
 	c := newClient(t)
 	c.expect(401, "no_session", "GET", "/api/availability", "")
 	c.expect(401, "no_session", "PUT", "/api/availability/1", "{}")
+	c.expect(401, "no_session", "GET", "/api/strength", "")
 	c.expect(401, "no_session", "POST", "/api/availability/1/link", "")
 	c.expect(404, "unknown_player", "GET", "/api/sheet", "")
 
@@ -140,6 +141,7 @@ func TestPlayerUsesLinkWithoutLogin(t *testing.T) {
 	player := fmt.Sprintf("/api/availability/%d", overview.Players[0].ID)
 	c.expect(404, "unknown_player", "POST", "/api/availability/x/link", "")
 	c.expect(200, `"enteredBy":"coach"`, "PUT", player, `{"unavailable":[]}`)
+	c.expect(200, `"ranking":[{"date":"2027-01-04","strength":null,`, "GET", "/api/strength", "")
 	var link struct{ Token string }
 	if err := json.Unmarshal(c.send("POST", player+"/link", "").Body.Bytes(), &link); err != nil {
 		t.Fatal(err)

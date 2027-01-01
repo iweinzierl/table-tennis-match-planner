@@ -43,11 +43,30 @@ export type Sheet = Schedule & {
 export type PlayerStatus = {
   id: number;
   name: string;
+  ttr: number;
   hasLink: boolean;
   response: PlayerResponse | null;
 };
 
-export type Overview = Schedule & { players: PlayerStatus[] };
+/** Players are listed by their position in the team. */
+export type Overview = Schedule & {
+  lineupSize: number;
+  players: PlayerStatus[];
+};
+
+/** A match day with the expected lineup. Players are given by ID. */
+export type RankedDay = {
+  date: string;
+  /** Average TTR of the lineup, or null when too few players are available. */
+  strength: number | null;
+  lineup: number[];
+  unavailable: number[];
+  /** These count as available, but have not answered for this day yet. */
+  unconfirmed: number[];
+};
+
+/** `ranking` holds the match days, strongest first. */
+export type Strength = Overview & { ranking: RankedDay[] };
 
 export type Answer = { note: string; unavailable: string[] };
 
@@ -95,6 +114,7 @@ export const api = {
   saveHalfSeason: (halfSeason: HalfSeason) =>
     json<Setup>(request("PUT", "/api/setup/half-season", halfSeason)),
 
+  strength: () => json<Strength>(request("GET", "/api/strength")),
   overview: () => json<Overview>(request("GET", "/api/availability")),
   answerAsCoach: (playerId: number, answer: Answer) =>
     json<Overview>(request("PUT", `/api/availability/${playerId}`, answer)),

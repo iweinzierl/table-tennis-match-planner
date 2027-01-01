@@ -10,6 +10,7 @@ import { messages } from "./i18n";
 import { LoginPage } from "./LoginPage";
 import { paths } from "./paths";
 import { SetupPage } from "./setup/SetupPage";
+import { StrengthPage } from "./strength/StrengthPage";
 
 type Session = "loading" | "failed" | "loggedOut" | "loggedIn";
 
@@ -79,6 +80,8 @@ export function CoachApp({ path }: { path: string }) {
 type CoachPageProps = { path: string; onSessionEnd: () => void };
 
 function CoachPage({ path, onSessionEnd }: CoachPageProps) {
+  if (path === paths.strength)
+    return <StrengthPage onSessionEnd={onSessionEnd} />;
   if (path === paths.setup) return <SetupPage onSessionEnd={onSessionEnd} />;
   const playerId = paths.playerIdOf(path);
   if (playerId !== undefined)
@@ -95,20 +98,23 @@ function CoachPage({ path, onSessionEnd }: CoachPageProps) {
 function Navigation({ path }: { path: string }) {
   const entries = [
     { href: paths.responses, label: messages.nav.responses },
+    { href: paths.strength, label: messages.nav.strength },
     { href: paths.setup, label: messages.nav.setup },
   ];
-  const current = path === paths.setup ? paths.setup : paths.responses;
+  const current = entries.some(({ href }) => href === path)
+    ? path
+    : paths.responses;
   return (
     <nav
       aria-label={messages.nav.label}
-      className="grid grid-cols-2 gap-gutter-xs rounded-full bg-surface-container p-gutter-xs"
+      className="flex gap-gutter-xs rounded-full bg-surface-container p-gutter-xs"
     >
       {entries.map(({ href, label }) => (
         <Link
           key={href}
           href={href}
           aria-current={href === current ? "page" : undefined}
-          className="flex min-h-9 items-center justify-center rounded-full px-gutter-md text-label-lg text-on-surface-variant transition-colors aria-[current=page]:bg-surface-container-lowest aria-[current=page]:text-primary aria-[current=page]:shadow-sm"
+          className="flex min-h-9 flex-auto items-center justify-center rounded-full px-gutter-sm text-label-lg text-on-surface-variant max-[359px]:px-gutter-xs max-[359px]:text-label-md sm:px-gutter-md transition-colors aria-[current=page]:bg-surface-container-lowest aria-[current=page]:text-primary aria-[current=page]:shadow-sm"
         >
           {label}
         </Link>

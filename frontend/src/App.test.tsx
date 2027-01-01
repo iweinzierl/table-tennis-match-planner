@@ -13,6 +13,7 @@ import type {
   Overview,
   Player,
   PlayerStatus,
+  RankedDay,
   Setup,
   Sheet,
 } from "./api";
@@ -47,11 +48,19 @@ const answered = (answer: Answer): PlayerStatus["response"] => ({
   outdated: false,
 });
 
+const rankedDay = (
+  date: string,
+  strength: number | null,
+  lineup: number[],
+  unavailable: number[],
+): RankedDay => ({ date, strength, lineup, unavailable, unconfirmed: [3] });
+
 // A small stand-in for the server.
 let email: string | null;
 let setup: Setup;
 let overview: Overview;
 let sheet: Sheet;
+let ranking: RankedDay[];
 let failWith: number | undefined;
 let requests: {
   method: string;
@@ -71,6 +80,8 @@ function respond(method: string, path: string, body: unknown): Response {
     case "DELETE /api/session":
       email = null;
       return new Response(null, { status: 204 });
+    case "GET /api/strength":
+      return Response.json({ ...overview, ranking });
     case "GET /api/availability":
       return Response.json(overview);
     case "PUT /api/availability/1":
@@ -117,16 +128,24 @@ beforeEach(() => {
   setup = { ...emptySetup, team, players: [ada, ben] };
   overview = {
     ...schedule,
+    lineupSize: 2,
     players: [
-      { id: 1, name: "Ada", hasLink: false, response: null },
+      { id: 1, name: "Ada", ttr: 1700, hasLink: false, response: null },
       {
         id: 2,
         name: "Ben",
+        ttr: 1600,
         hasLink: true,
         response: answered({ note: "ab 20 Uhr", unavailable: ["2027-01-08"] }),
       },
     ],
   };
+  ranking = [
+    rankedDay("2027-01-11", 1650, [1, 2], []),
+    rankedDay("2027-01-04", 1650, [1, 2], []),
+    rankedDay("2027-01-15", 1500, [2, 3], [1]),
+    rankedDay("2027-01-08", null, [3], [1, 2]),
+  ];
   sheet = { ...schedule, playerName: "Ada", response: null };
   failWith = undefined;
   requests = [];
@@ -424,10 +443,95 @@ test("the coach enters dates for a player", async () => {
 
 test("guides a new coach to the setup", async () => {
   window.history.replaceState(null, "", "/");
-  overview = { teamName: "", halfSeason: null, matchDays: [], players: [] };
+  overview = {
+    teamName: "",
+    lineupSize: 0,
+    halfSeason: null,
+    matchDays: [],
+    players: [],
+  };
   render(<App />);
   click(
-    await screen.findByRole("link", { name: messages.responses.goToSetup }),
+    await screen.findByRole("link", { name: messages.incomplete.goToSetup }),
   );
   expect(await section(messages.team.title)).toBeVisible();
+});
+
+async function openStrength() {
+  overview.players.push({
+    id: 3,
+    name: "Cem",
+    ttr: 1400,
+    hasLink: false,
+    response: null,
+  });
+  window.history.replaceState(null, "", "/spieltage");
+  render(<App />);
+  return within(
+    await screen.findByRole("region", { name: messages.strength.list(4) }),
+  );
+}
+
+const shownDays = () =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.hasAttribute("aria-expanded"))
+    .map((row) => /\d+\. Januar/.exec(row.textContent ?? "")?.[0]);
+
+test("ranks match days and shows the lineup of the best one", async () => {
+  const list = await openStrength();
+  expect(shownDays()).toEqual([
+    "11. Januar",
+    "4. Januar",
+    "15. Januar",
+    "8. Januar",
+  ]);
+  const lineup = list.getByRole("list", { name: messages.strength.lineup });
+  const rows = within(lineup).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "1. AdaSpielt1.700",
+    "2. BenSpielt1.600",
+    "3. CemErsatz · Unbestätigt1.400",
+  ]);
+
+  click(list.getByRole("button", { name: /8\. Januar/ }));
+  const other = list.getByRole("list", { name: messages.strength.lineup });
+  expect(
+    within(other)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    "1. AdaFehlt1.700",
+    "2. BenFehlt1.600",
+    "3. CemVerfügbar · Unbestätigt1.400",
+  ]);
+  click(list.getByRole("button", { name: /8\. Januar/ }));
+  expect(
+    list.queryByRole("list", { name: messages.strength.lineup }),
+  ).toBeNull();
+});
+
+test("filters and sorts match days", async () => {
+  await openStrength();
+  const choose = (label: string, value: string) =>
+    type(screen.getByLabelText(label), value);
+
+  choose(messages.strength.sort, "date");
+  expect(shownDays()).toEqual([
+    "4. Januar",
+    "8. Januar",
+    "11. Januar",
+    "15. Januar",
+  ]);
+  choose(messages.strength.filter, "full");
+  expect(shownDays()).toEqual(["4. Januar", "11. Januar"]);
+  choose(messages.strength.filter, "unplayable");
+  expect(shownDays()).toEqual(["8. Januar"]);
+
+  const summary = screen.getByRole("region", {
+    name: messages.strength.summary,
+  });
+  expect(summary).toHaveTextContent("Alle dabei2 TageStärke 1.650");
+  expect(summary).toHaveTextContent("Mit Ausfällen1 TagMindestens 1.500");
+  expect(summary).toHaveTextContent("Nicht spielbar1 Tag");
 });

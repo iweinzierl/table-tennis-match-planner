@@ -17,7 +17,7 @@ export function TextField({ label, ...input }: TextFieldProps) {
 
 type SelectFieldProps = Omit<ComponentProps<"select">, "id"> & {
   label: string;
-  hint: string;
+  hint?: string;
 };
 
 export function SelectField({ label, hint, ...select }: SelectFieldProps) {
@@ -28,13 +28,15 @@ export function SelectField({ label, hint, ...select }: SelectFieldProps) {
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <select
         id={id}
-        aria-describedby={hintId}
+        aria-describedby={hint ? hintId : undefined}
         className={controlStyle}
         {...select}
       />
-      <p id={hintId} className="text-body-md text-on-surface-variant">
-        {hint}
-      </p>
+      {hint && (
+        <p id={hintId} className="text-body-md text-on-surface-variant">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

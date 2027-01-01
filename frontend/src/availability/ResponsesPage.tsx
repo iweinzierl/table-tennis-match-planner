@@ -9,6 +9,7 @@ import {
 import { Alert } from "../components/Alert";
 import { Button, buttonStyle } from "../components/Button";
 import { TextField } from "../components/Field";
+import { IncompleteSetup } from "../components/IncompleteSetup";
 import { Link } from "../components/Link";
 import { Loaded } from "../components/Loaded";
 import { PageTitle } from "../components/Page";
@@ -46,14 +47,7 @@ function Responses({
   const { halfSeason, matchDays, players, teamName } = overview;
 
   if (matchDays.length === 0 || players.length === 0) {
-    return (
-      <div className="flex flex-col items-start gap-gutter-lg">
-        <PageTitle title={text.title}>{text.incomplete}</PageTitle>
-        <Link href={paths.setup} className={buttonStyle("primary")}>
-          {text.goToSetup}
-        </Link>
-      </div>
-    );
+    return <IncompleteSetup title={text.title} />;
   }
 
   const answered = players.filter(

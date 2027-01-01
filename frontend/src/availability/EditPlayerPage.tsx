@@ -59,7 +59,8 @@ function PlayerEditor({
   }
 
   if (!player) return <Alert>{text.unknownPlayer}</Alert>;
-  if (overview.matchDays.length === 0) return <Alert>{text.incomplete}</Alert>;
+  if (overview.matchDays.length === 0)
+    return <Alert>{messages.incomplete.text}</Alert>;
   return (
     <>
       <PageTitle title={text.editTitle(player.name)}>{text.editText}</PageTitle>
