@@ -222,7 +222,7 @@ test("match days are ranked by strength", async ({ page }, testInfo) => {
     page.getByText("Noch nicht bestätigt: Felix Klein"),
   ).toBeVisible();
   const ranking = page.getByRole("region", { name: "45 Spieltage" });
-  const rows = ranking.getByRole("button");
+  const rows = ranking.getByRole("button", { name: /KW/ });
   await expect(rows).toHaveCount(45);
   await expect(rows.first()).toContainText("1.625");
   await expect(rows.nth(43)).toContainText("4. Januar");
@@ -242,6 +242,64 @@ test("match days are ranked by strength", async ({ page }, testInfo) => {
   await expectNoHorizontalScrolling(page);
   await page.screenshot({
     path: testInfo.outputPath("strength.png"),
+    fullPage: true,
+  });
+  expect(problems).toEqual([]);
+});
+
+test("the coach plans the league meeting", async ({ page }, testInfo) => {
+  const problems = watchProblems(page);
+  await login(page, createCoach());
+  await expect(page.getByText("Trage zuerst deine Spieler")).toBeVisible();
+  await createTeam(page, ["Ada Beispiel", "Ben Muster", "Cem Probe", "Dana X"]);
+
+  await page.getByRole("link", { name: "Spieltage" }).click();
+  await page
+    .getByRole("button", { name: "Mi., 13. Januar für das Treffen merken" })
+    .click();
+  await page.getByLabel("Besetzung").selectOption("Gemerkt");
+  await expect(page.getByRole("heading", { name: "1 Spieltag" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Treffen" }).click();
+  const matches = page.getByRole("region", { name: "Spiele" });
+  for (const [opponent, venue] of [
+    ["SV Adler Neustadt", "Heim"],
+    ["TTC Blau-Gold Linden", "Auswärts"],
+  ] as const) {
+    await matches.getByRole("button", { name: "Spiel hinzufügen" }).click();
+    await matches.getByLabel("Gegner").fill(opponent);
+    await matches.getByLabel("Spielort").selectOption(venue);
+    await matches.getByRole("button", { name: "Spiel hinzufügen" }).click();
+    await expect(matches.getByText(opponent)).toBeVisible();
+  }
+
+  // The same panel is in the list or, on large screens, next to it.
+  const days = page
+    .getByRole("list", { name: "Freie Spieltage" })
+    .filter({ visible: true });
+  await matches.getByRole("button", { name: /SV Adler/ }).click();
+  await expect(days.getByRole("listitem").first()).toContainText("Gemerkt");
+  await days
+    .getByRole("button", { name: "Mi., 13. Januar vereinbaren" })
+    .click();
+  await expect(
+    matches.getByRole("button", { name: /SV Adler.*13\. Januar/ }),
+  ).toBeVisible();
+
+  // The next open match follows, and the day is taken.
+  await expect(matches.getByRole("button", { name: /Linden/ })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(
+    days.getByRole("button", { name: "Mi., 13. Januar vereinbaren" }),
+  ).toHaveCount(0);
+  await expectNoHorizontalScrolling(page);
+
+  await page.reload();
+  await expect(page.getByText("1 von 2", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("meeting.png"),
     fullPage: true,
   });
   expect(problems).toEqual([]);

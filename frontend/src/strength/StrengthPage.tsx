@@ -1,42 +1,56 @@
 import { useState } from "react";
 import { api, type Strength } from "../api";
+import { Alert } from "../components/Alert";
 import { SelectField } from "../components/Field";
 import { IncompleteSetup } from "../components/IncompleteSetup";
 import { Loaded } from "../components/Loaded";
 import { PageTitle } from "../components/Page";
 import { formatMonth, groupByMonth } from "../dates";
 import { formatNumber, messages } from "../i18n";
+import { usePlan } from "../meeting/usePlan";
 import { type Category, categoryOf } from "./categories";
 import { DayDetails } from "./DayDetails";
 import { DayRow } from "./DayRow";
 
 const text = messages.strength;
 
+type StrengthPageProps = { onSessionEnd: () => void };
+
 /** Shows the coach all match days, ranked by the strength of the team. */
-export function StrengthPage({ onSessionEnd }: { onSessionEnd: () => void }) {
+export function StrengthPage({ onSessionEnd }: StrengthPageProps) {
   return (
     <Loaded load={api.strength} onSessionEnd={onSessionEnd}>
       {(team) =>
         team.matchDays.length === 0 || team.players.length === 0 ? (
           <IncompleteSetup title={text.title} />
         ) : (
-          <StrengthOverview team={team} />
+          <StrengthOverview team={team} onSessionEnd={onSessionEnd} />
         )
       }
     </Loaded>
   );
 }
 
-function StrengthOverview({ team }: { team: Strength }) {
-  const [category, setCategory] = useState<Category | "all">("all");
+type Filter = Category | "all" | "shortlisted";
+
+function StrengthOverview({
+  team,
+  onSessionEnd,
+}: StrengthPageProps & { team: Strength }) {
+  const { plan, error, change } = usePlan(team, onSessionEnd);
+  const [filter, setFilter] = useState<Filter>("all");
   const [month, setMonth] = useState("all");
   const [byDate, setByDate] = useState(false);
   // undefined: the coach has not chosen yet. null: closed by the coach.
   const [selected, setSelected] = useState<string | null>();
 
+  const isShortlisted = (day: string) => plan.shortlist.includes(day);
   const days = team.ranking.filter(
     (day) =>
-      (category === "all" || categoryOf(day) === category) &&
+      (filter === "all" ||
+        (filter === "shortlisted"
+          ? isShortlisted(day.date)
+          : categoryOf(day) === filter)) &&
       (month === "all" || day.date.startsWith(month)),
   );
   if (byDate) days.sort((a, b) => a.date.localeCompare(b.date));
@@ -68,12 +82,11 @@ function StrengthOverview({ team }: { team: Strength }) {
       <div className="grid grid-cols-2 items-end gap-gutter-sm rounded-lg bg-surface-container-lowest p-gutter-md shadow-card *:first:col-span-2 sm:grid-cols-3 sm:gap-gutter-md sm:*:first:col-span-1">
         <SelectField
           label={text.filter}
-          value={category}
-          onChange={(event) =>
-            setCategory(event.target.value as Category | "all")
-          }
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as Filter)}
         >
           <option value="all">{text.all}</option>
+          <option value="shortlisted">{text.shortlisted}</option>
           {Object.entries(text.category).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -114,6 +127,7 @@ function StrengthOverview({ team }: { team: Strength }) {
           >
             {text.list(days.length)}
           </h2>
+          {error && <Alert>{error}</Alert>}
           {days.length === 0 && (
             <p className="text-body-lg text-on-surface-variant">
               {text.noMatch}
@@ -127,6 +141,10 @@ function StrengthOverview({ team }: { team: Strength }) {
                 players={team.players}
                 isOpen={day === open}
                 onToggle={() => setSelected(day === open ? null : day.date)}
+                isShortlisted={isShortlisted(day.date)}
+                onShortlist={() =>
+                  change(api.setShortlisted(day.date, !isShortlisted(day.date)))
+                }
               />
             ))}
           </ol>

@@ -16,6 +16,7 @@ import (
 	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/config"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/meeting"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/server"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/web"
@@ -75,6 +76,7 @@ func run(ctx context.Context) error {
 			Accounts:     account.NewService(pool),
 			Planning:     planning.NewService(pool),
 			Availability: availability.NewService(pool),
+			Meeting:      meeting.NewService(pool),
 			Frontend:     web.Files(),
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

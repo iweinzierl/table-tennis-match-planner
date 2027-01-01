@@ -8,6 +8,7 @@ import { Link } from "./components/Link";
 import { Page } from "./components/Page";
 import { messages } from "./i18n";
 import { LoginPage } from "./LoginPage";
+import { MeetingPage } from "./meeting/MeetingPage";
 import { paths } from "./paths";
 import { SetupPage } from "./setup/SetupPage";
 import { StrengthPage } from "./strength/StrengthPage";
@@ -82,6 +83,8 @@ type CoachPageProps = { path: string; onSessionEnd: () => void };
 function CoachPage({ path, onSessionEnd }: CoachPageProps) {
   if (path === paths.strength)
     return <StrengthPage onSessionEnd={onSessionEnd} />;
+  if (path === paths.meeting)
+    return <MeetingPage onSessionEnd={onSessionEnd} />;
   if (path === paths.setup) return <SetupPage onSessionEnd={onSessionEnd} />;
   const playerId = paths.playerIdOf(path);
   if (playerId !== undefined)
@@ -99,6 +102,7 @@ function Navigation({ path }: { path: string }) {
   const entries = [
     { href: paths.responses, label: messages.nav.responses },
     { href: paths.strength, label: messages.nav.strength },
+    { href: paths.meeting, label: messages.nav.meeting },
     { href: paths.setup, label: messages.nav.setup },
   ];
   const current = entries.some(({ href }) => href === path)
@@ -107,14 +111,14 @@ function Navigation({ path }: { path: string }) {
   return (
     <nav
       aria-label={messages.nav.label}
-      className="flex gap-gutter-xs rounded-full bg-surface-container p-gutter-xs"
+      className="flex gap-gutter-xs rounded-full bg-surface-container p-gutter-xs max-[359px]:gap-0"
     >
       {entries.map(({ href, label }) => (
         <Link
           key={href}
           href={href}
           aria-current={href === current ? "page" : undefined}
-          className="flex min-h-9 flex-auto items-center justify-center rounded-full px-gutter-sm text-label-lg text-on-surface-variant max-[359px]:px-gutter-xs max-[359px]:text-label-md sm:px-gutter-md transition-colors aria-[current=page]:bg-surface-container-lowest aria-[current=page]:text-primary aria-[current=page]:shadow-sm"
+          className="flex min-h-9 flex-auto items-center justify-center rounded-full px-gutter-sm text-label-md text-on-surface-variant max-[389px]:px-gutter-xs max-[359px]:tracking-tight sm:px-gutter-md sm:text-label-lg transition-colors aria-[current=page]:bg-surface-container-lowest aria-[current=page]:text-primary aria-[current=page]:shadow-sm"
         >
           {label}
         </Link>
