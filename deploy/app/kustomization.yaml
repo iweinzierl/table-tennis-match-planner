@@ -8,4 +8,4 @@ resources:
 images:
   # CI replaces the tag on the generated "deploy" branch.
   - name: ghcr.io/iweinzierl/spinplan
-    newTag: unreleased
+    newTag: ae66d645dda64c18d652cbe5b1fbc059a3fea1d5
