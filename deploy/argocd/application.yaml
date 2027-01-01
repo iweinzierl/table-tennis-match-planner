@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: spinplan
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/iweinzierl/table-tennis-match-planner
+    targetRevision: deploy
+    path: deploy/app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: spinplan
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
