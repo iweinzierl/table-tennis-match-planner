@@ -68,6 +68,22 @@ func (q *Queries) CreatePlayer(ctx context.Context, arg CreatePlayerParams) erro
 	return err
 }
 
+const createUnavailableDates = `-- name: CreateUnavailableDates :exec
+INSERT INTO unavailable_dates (player_id, half_season_id, day)
+SELECT $1, $2, unnest($3::date[])
+`
+
+type CreateUnavailableDatesParams struct {
+	PlayerID     int64
+	HalfSeasonID int64
+	Days         []time.Time
+}
+
+func (q *Queries) CreateUnavailableDates(ctx context.Context, arg CreateUnavailableDatesParams) error {
+	_, err := q.db.Exec(ctx, createUnavailableDates, arg.PlayerID, arg.HalfSeasonID, arg.Days)
+	return err
+}
+
 const deleteBlockedPeriods = `-- name: DeleteBlockedPeriods :exec
 DELETE FROM blocked_periods WHERE half_season_id = $1
 `
@@ -115,6 +131,20 @@ DELETE FROM coach_sessions WHERE coach_id = $1
 
 func (q *Queries) DeleteSessionsOfCoach(ctx context.Context, coachID int64) error {
 	_, err := q.db.Exec(ctx, deleteSessionsOfCoach, coachID)
+	return err
+}
+
+const deleteUnavailableDates = `-- name: DeleteUnavailableDates :exec
+DELETE FROM unavailable_dates WHERE player_id = $1 AND half_season_id = $2
+`
+
+type DeleteUnavailableDatesParams struct {
+	PlayerID     int64
+	HalfSeasonID int64
+}
+
+func (q *Queries) DeleteUnavailableDates(ctx context.Context, arg DeleteUnavailableDatesParams) error {
+	_, err := q.db.Exec(ctx, deleteUnavailableDates, arg.PlayerID, arg.HalfSeasonID)
 	return err
 }
 
@@ -177,6 +207,61 @@ func (q *Queries) GetHalfSeason(ctx context.Context, teamID int64) (GetHalfSeaso
 	return i, err
 }
 
+const getPlayerByLink = `-- name: GetPlayerByLink :one
+SELECT p.id, p.name, p.team_id, t.name AS team_name
+FROM players p JOIN teams t ON t.id = p.team_id
+WHERE p.link_token_hash = $1
+`
+
+type GetPlayerByLinkRow struct {
+	ID       int64
+	Name     string
+	TeamID   int64
+	TeamName string
+}
+
+func (q *Queries) GetPlayerByLink(ctx context.Context, tokenHash []byte) (GetPlayerByLinkRow, error) {
+	row := q.db.QueryRow(ctx, getPlayerByLink, tokenHash)
+	var i GetPlayerByLinkRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.TeamID,
+		&i.TeamName,
+	)
+	return i, err
+}
+
+const getPlayerOfCoach = `-- name: GetPlayerOfCoach :one
+SELECT p.id, p.name, p.team_id, t.name AS team_name
+FROM players p JOIN teams t ON t.id = p.team_id
+WHERE p.id = $1 AND t.coach_id = $2
+`
+
+type GetPlayerOfCoachParams struct {
+	PlayerID int64
+	CoachID  int64
+}
+
+type GetPlayerOfCoachRow struct {
+	ID       int64
+	Name     string
+	TeamID   int64
+	TeamName string
+}
+
+func (q *Queries) GetPlayerOfCoach(ctx context.Context, arg GetPlayerOfCoachParams) (GetPlayerOfCoachRow, error) {
+	row := q.db.QueryRow(ctx, getPlayerOfCoach, arg.PlayerID, arg.CoachID)
+	var i GetPlayerOfCoachRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.TeamID,
+		&i.TeamName,
+	)
+	return i, err
+}
+
 const getTeam = `-- name: GetTeam :one
 SELECT id, name, league, lineup_size FROM teams WHERE coach_id = $1
 `
@@ -230,6 +315,37 @@ func (q *Queries) ListBlockedPeriods(ctx context.Context, halfSeasonID int64) ([
 	return items, nil
 }
 
+const listPlayerLinks = `-- name: ListPlayerLinks :many
+SELECT id, name, (link_token_hash IS NOT NULL)::boolean AS has_link
+FROM players WHERE team_id = $1 ORDER BY position
+`
+
+type ListPlayerLinksRow struct {
+	ID      int64
+	Name    string
+	HasLink bool
+}
+
+func (q *Queries) ListPlayerLinks(ctx context.Context, teamID int64) ([]ListPlayerLinksRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerLinks, teamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlayerLinksRow
+	for rows.Next() {
+		var i ListPlayerLinksRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.HasLink); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlayers = `-- name: ListPlayers :many
 SELECT id, name, ttr FROM players WHERE team_id = $1 ORDER BY position
 `
@@ -260,6 +376,74 @@ func (q *Queries) ListPlayers(ctx context.Context, teamID int64) ([]ListPlayersR
 	return items, nil
 }
 
+const listResponses = `-- name: ListResponses :many
+SELECT player_id, responded_at, entered_by, note, outdated
+FROM availability_responses WHERE half_season_id = $1
+`
+
+type ListResponsesRow struct {
+	PlayerID    int64
+	RespondedAt time.Time
+	EnteredBy   string
+	Note        string
+	Outdated    bool
+}
+
+func (q *Queries) ListResponses(ctx context.Context, halfSeasonID int64) ([]ListResponsesRow, error) {
+	rows, err := q.db.Query(ctx, listResponses, halfSeasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListResponsesRow
+	for rows.Next() {
+		var i ListResponsesRow
+		if err := rows.Scan(
+			&i.PlayerID,
+			&i.RespondedAt,
+			&i.EnteredBy,
+			&i.Note,
+			&i.Outdated,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnavailableDates = `-- name: ListUnavailableDates :many
+SELECT player_id, day FROM unavailable_dates WHERE half_season_id = $1 ORDER BY day
+`
+
+type ListUnavailableDatesRow struct {
+	PlayerID int64
+	Day      time.Time
+}
+
+func (q *Queries) ListUnavailableDates(ctx context.Context, halfSeasonID int64) ([]ListUnavailableDatesRow, error) {
+	rows, err := q.db.Query(ctx, listUnavailableDates, halfSeasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnavailableDatesRow
+	for rows.Next() {
+		var i ListUnavailableDatesRow
+		if err := rows.Scan(&i.PlayerID, &i.Day); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockTeam = `-- name: LockTeam :one
 SELECT id FROM teams WHERE coach_id = $1 FOR UPDATE
 `
@@ -269,6 +453,44 @@ func (q *Queries) LockTeam(ctx context.Context, coachID int64) (int64, error) {
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockTeamByID = `-- name: LockTeamByID :exec
+SELECT id FROM teams WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockTeamByID(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, lockTeamByID, id)
+	return err
+}
+
+const markResponsesOutdated = `-- name: MarkResponsesOutdated :exec
+UPDATE availability_responses SET outdated = true WHERE half_season_id = $1
+`
+
+func (q *Queries) MarkResponsesOutdated(ctx context.Context, halfSeasonID int64) error {
+	_, err := q.db.Exec(ctx, markResponsesOutdated, halfSeasonID)
+	return err
+}
+
+const setPlayerLink = `-- name: SetPlayerLink :execrows
+UPDATE players p SET link_token_hash = $1
+FROM teams t
+WHERE p.id = $2 AND t.id = p.team_id AND t.coach_id = $3
+`
+
+type SetPlayerLinkParams struct {
+	TokenHash []byte
+	PlayerID  int64
+	CoachID   int64
+}
+
+func (q *Queries) SetPlayerLink(ctx context.Context, arg SetPlayerLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPlayerLink, arg.TokenHash, arg.PlayerID, arg.CoachID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updatePlayer = `-- name: UpdatePlayer :execrows
@@ -343,6 +565,30 @@ func (q *Queries) UpsertHalfSeason(ctx context.Context, arg UpsertHalfSeasonPara
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const upsertResponse = `-- name: UpsertResponse :exec
+INSERT INTO availability_responses (player_id, half_season_id, entered_by, note)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (player_id, half_season_id) DO UPDATE
+SET entered_by = excluded.entered_by, note = excluded.note, responded_at = now(), outdated = false
+`
+
+type UpsertResponseParams struct {
+	PlayerID     int64
+	HalfSeasonID int64
+	EnteredBy    string
+	Note         string
+}
+
+func (q *Queries) UpsertResponse(ctx context.Context, arg UpsertResponseParams) error {
+	_, err := q.db.Exec(ctx, upsertResponse,
+		arg.PlayerID,
+		arg.HalfSeasonID,
+		arg.EnteredBy,
+		arg.Note,
+	)
+	return err
 }
 
 const upsertTeam = `-- name: UpsertTeam :exec

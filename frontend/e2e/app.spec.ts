@@ -44,6 +44,7 @@ test("a coach sets up the team", async ({ page }, testInfo) => {
   const problems = watchProblems(page);
   const email = createCoach();
   await login(page, email);
+  await page.getByRole("link", { name: "Mannschaft einrichten" }).click();
 
   const team = page.getByRole("form", { name: "Mannschaft" });
   await team.getByLabel("Name").fill("TTC Musterstadt");
@@ -101,6 +102,114 @@ test("a coach sets up the team", async ({ page }, testInfo) => {
   await expect(page.getByLabel("E-Mail")).toBeVisible();
   await expectNoHorizontalScrolling(page);
   expect(problems).toEqual([]);
+});
+
+/** Sets up a team quickly through the API. Players start without a response. */
+async function createTeam(page: Page, players: string[]) {
+  const sections = {
+    team: { name: "TTC Musterstadt", league: "Bezirksliga", lineupSize: 4 },
+    players: players.map((name, index) => ({ name, ttr: 1700 - index * 50 })),
+    "half-season": {
+      name: "Rückrunde 2026/27",
+      startsOn: "2027-01-04",
+      endsOn: "2027-04-30",
+      weekdays: [1, 3, 5],
+      blockedPeriods: [
+        { name: "Osterferien", startsOn: "2027-03-22", endsOn: "2027-04-02" },
+      ],
+    },
+  };
+  for (const [section, data] of Object.entries(sections)) {
+    const status = await page.evaluate(
+      async ([path, body]) =>
+        (await fetch(path as string, { method: "PUT", body })).status,
+      [`/api/setup/${section}`, JSON.stringify(data)],
+    );
+    expect(status).toBe(200);
+  }
+}
+
+test("a player reports dates and the coach sees them", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const problems = watchProblems(page);
+  await login(page, createCoach());
+  await expect(page.getByText("Trage zuerst deine Spieler")).toBeVisible();
+  await createTeam(page, ["Ada Beispiel", "Ben Muster", "Cem Probe"]);
+  await page.reload();
+  await expect(page.getByText("0 von 3 Spielern")).toBeVisible();
+
+  const ada = page.getByRole("listitem", { name: "Ada Beispiel" });
+  await ada.getByRole("button", { name: "Link erstellen" }).click();
+  const link = await ada.getByLabel("Persönlicher Link").inputValue();
+
+  // The player has another device and is not logged in.
+  const { userAgent, viewport, isMobile, hasTouch } = testInfo.project.use;
+  const context = await browser.newContext({
+    userAgent,
+    viewport,
+    isMobile,
+    hasTouch,
+  });
+  const phone = await context.newPage();
+  const phoneProblems = watchProblems(phone);
+  await phone.goto(link);
+  await expect(
+    phone.getByRole("heading", { name: "Hallo Ada Beispiel" }),
+  ).toBeVisible();
+  await expect(phone.getByText("Ben Muster")).toHaveCount(0);
+  const days = phone.getByRole("region", { name: "Spieltage" });
+  await days.getByRole("button", { name: "Montag, 11. Januar" }).click();
+  await phone.getByRole("button", { name: "Alle Freitage" }).click();
+  await days.getByRole("button", { name: "Freitag, 15. Januar" }).click();
+  await phone.getByLabel("Notiz").fill("mittwochs erst ab 20 Uhr");
+  await expectNoHorizontalScrolling(phone);
+  await phone.getByRole("button", { name: "Speichern" }).click();
+  await expect(phone.getByRole("status")).toHaveText("Gespeichert");
+  await phone.reload();
+  await expect(
+    days.getByRole("button", { name: "Montag, 11. Januar: Nicht möglich" }),
+  ).toBeVisible();
+  await phone.screenshot({ path: testInfo.outputPath("player.png") });
+  expect(phoneProblems).toEqual([]);
+  await context.close();
+
+  const ben = page.getByRole("listitem", { name: "Ben Muster" });
+  await ben.getByRole("link", { name: "Termine eintragen" }).click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("status")).toHaveText("Gespeichert");
+  await page.goBack();
+
+  await expect(page.getByText("2 von 3 Spielern")).toBeVisible();
+  await expect(ada.getByText("mittwochs erst ab 20 Uhr")).toBeVisible();
+  await expect(ada.getByText(/Fehlt an \d+ von \d+ Spieltagen/)).toBeVisible();
+  await expect(ben.getByText("Kann an allen Spieltagen")).toBeVisible();
+  await expectNoHorizontalScrolling(page);
+  await page.screenshot({
+    path: testInfo.outputPath("responses.png"),
+    fullPage: true,
+  });
+  expect(problems).toEqual([]);
+});
+
+test("dragging the mouse marks several days", async ({ page, isMobile }) => {
+  test.skip(isMobile, "needs a mouse");
+  await login(page, createCoach());
+  await expect(page.getByText("Trage zuerst deine Spieler")).toBeVisible();
+  await createTeam(page, ["Ada Beispiel"]);
+  await page.reload();
+  await page.getByRole("link", { name: "Termine eintragen" }).click();
+
+  const days = page.getByRole("region", { name: "Spieltage" });
+  await days.getByRole("button", { name: "Montag, 4. Januar" }).hover();
+  await page.mouse.down();
+  await days.getByRole("button", { name: "Mittwoch, 6. Januar" }).hover();
+  await days.getByRole("button", { name: "Freitag, 8. Januar" }).hover();
+  await page.mouse.up();
+  await expect(days.getByRole("button", { name: /Nicht möglich/ })).toHaveCount(
+    3,
+  );
 });
 
 test("a wrong password is rejected", async ({ page }) => {

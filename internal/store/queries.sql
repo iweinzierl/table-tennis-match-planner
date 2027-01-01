@@ -67,3 +67,48 @@ VALUES (@half_season_id, @name, @starts_on, @ends_on);
 
 -- name: DeleteBlockedPeriods :exec
 DELETE FROM blocked_periods WHERE half_season_id = @half_season_id;
+
+-- name: LockTeamByID :exec
+SELECT id FROM teams WHERE id = @id FOR UPDATE;
+
+-- name: SetPlayerLink :execrows
+UPDATE players p SET link_token_hash = @token_hash
+FROM teams t
+WHERE p.id = @player_id AND t.id = p.team_id AND t.coach_id = @coach_id;
+
+-- name: GetPlayerByLink :one
+SELECT p.id, p.name, p.team_id, t.name AS team_name
+FROM players p JOIN teams t ON t.id = p.team_id
+WHERE p.link_token_hash = @token_hash;
+
+-- name: GetPlayerOfCoach :one
+SELECT p.id, p.name, p.team_id, t.name AS team_name
+FROM players p JOIN teams t ON t.id = p.team_id
+WHERE p.id = @player_id AND t.coach_id = @coach_id;
+
+-- name: ListPlayerLinks :many
+SELECT id, name, (link_token_hash IS NOT NULL)::boolean AS has_link
+FROM players WHERE team_id = @team_id ORDER BY position;
+
+-- name: ListResponses :many
+SELECT player_id, responded_at, entered_by, note, outdated
+FROM availability_responses WHERE half_season_id = @half_season_id;
+
+-- name: ListUnavailableDates :many
+SELECT player_id, day FROM unavailable_dates WHERE half_season_id = @half_season_id ORDER BY day;
+
+-- name: UpsertResponse :exec
+INSERT INTO availability_responses (player_id, half_season_id, entered_by, note)
+VALUES (@player_id, @half_season_id, @entered_by, @note)
+ON CONFLICT (player_id, half_season_id) DO UPDATE
+SET entered_by = excluded.entered_by, note = excluded.note, responded_at = now(), outdated = false;
+
+-- name: DeleteUnavailableDates :exec
+DELETE FROM unavailable_dates WHERE player_id = @player_id AND half_season_id = @half_season_id;
+
+-- name: CreateUnavailableDates :exec
+INSERT INTO unavailable_dates (player_id, half_season_id, day)
+SELECT @player_id, @half_season_id, unnest(@days::date[]);
+
+-- name: MarkResponsesOutdated :exec
+UPDATE availability_responses SET outdated = true WHERE half_season_id = @half_season_id;

@@ -1,12 +1,15 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database/dbtest"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
@@ -30,7 +33,8 @@ func newClient(t *testing.T) *client {
 		t.Fatal(err)
 	}
 	return &client{t: t, handler: New(Dependencies{
-		DB: pool, Accounts: accounts, Planning: planning.NewService(pool), Frontend: frontend,
+		DB: pool, Accounts: accounts, Planning: planning.NewService(pool),
+		Availability: availability.NewService(pool), Frontend: frontend,
 	})}
 }
 
@@ -115,4 +119,39 @@ func TestOtherWebsitesCannotWrite(t *testing.T) {
 		t.Errorf("status = %d", rec.Code)
 	}
 	c.expect(200, `"team":null`, "GET", "/api/setup", "")
+}
+
+func TestPlayerUsesLinkWithoutLogin(t *testing.T) {
+	c := newClient(t)
+	c.expect(401, "no_session", "GET", "/api/availability", "")
+	c.expect(401, "no_session", "PUT", "/api/availability/1", "{}")
+	c.expect(401, "no_session", "POST", "/api/availability/1/link", "")
+	c.expect(404, "unknown_player", "GET", "/api/sheet", "")
+
+	c.login()
+	c.expect(200, "", "PUT", "/api/setup/team", `{"name":"TTC","lineupSize":4}`)
+	c.expect(200, "", "PUT", "/api/setup/players", `[{"name":"Ada","ttr":1700},{"name":"Ben","ttr":1600}]`)
+	c.expect(200, "", "PUT", "/api/setup/half-season",
+		`{"name":"Rückrunde","startsOn":"2027-01-04","endsOn":"2027-01-10","weekdays":[1]}`)
+	var overview struct{ Players []struct{ ID int64 } }
+	if err := json.Unmarshal(c.send("GET", "/api/availability", "").Body.Bytes(), &overview); err != nil {
+		t.Fatal(err)
+	}
+	player := fmt.Sprintf("/api/availability/%d", overview.Players[0].ID)
+	c.expect(404, "unknown_player", "POST", "/api/availability/x/link", "")
+	c.expect(200, `"enteredBy":"coach"`, "PUT", player, `{"unavailable":[]}`)
+	var link struct{ Token string }
+	if err := json.Unmarshal(c.send("POST", player+"/link", "").Body.Bytes(), &link); err != nil {
+		t.Fatal(err)
+	}
+
+	c.cookie = nil
+	rec := c.send("PUT", "/api/sheet", `{"unavailable":["2027-01-04"]}`, "Authorization", "Bearer "+link.Token)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `"unavailable":["2027-01-04"]`) {
+		t.Errorf("got %d %s", rec.Code, body)
+	}
+	if strings.Contains(body, "Ben") || strings.Contains(body, "ttr") {
+		t.Errorf("the sheet exposes other data: %s", body)
+	}
 }

@@ -3,10 +3,16 @@ import type { ReactNode } from "react";
 import { messages } from "../i18n";
 import { Icon } from "./Icon";
 
-export function AppHeader({ children }: { children?: ReactNode }) {
+type AppHeaderProps = {
+  /** Second row on small screens, otherwise next to the actions. */
+  navigation?: ReactNode;
+  actions?: ReactNode;
+};
+
+export function AppHeader({ navigation, actions }: AppHeaderProps) {
   return (
     <header className="sticky top-0 z-20 border-b border-outline-variant/40 bg-surface-container-lowest">
-      <div className="mx-auto flex max-w-[1120px] items-center gap-gutter-md px-gutter-md py-gutter-sm md:px-gutter-lg md:py-gutter-md">
+      <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-gutter-md gap-y-gutter-sm px-gutter-md py-gutter-sm md:px-gutter-lg md:py-gutter-md">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary shadow-sm">
           <Icon src={logo} />
         </div>
@@ -16,7 +22,12 @@ export function AppHeader({ children }: { children?: ReactNode }) {
             {messages.tagline}
           </p>
         </div>
-        {children}
+        {navigation && (
+          <div className="order-last w-full md:order-none md:w-auto">
+            {navigation}
+          </div>
+        )}
+        {actions}
       </div>
     </header>
   );

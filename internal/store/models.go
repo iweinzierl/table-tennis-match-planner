@@ -8,6 +8,15 @@ import (
 	"time"
 )
 
+type AvailabilityResponse struct {
+	PlayerID     int64
+	HalfSeasonID int64
+	RespondedAt  time.Time
+	EnteredBy    string
+	Note         string
+	Outdated     bool
+}
+
 type BlockedPeriod struct {
 	ID           int64
 	HalfSeasonID int64
@@ -39,11 +48,12 @@ type HalfSeason struct {
 }
 
 type Player struct {
-	ID       int64
-	TeamID   int64
-	Position int32
-	Name     string
-	Ttr      int32
+	ID            int64
+	TeamID        int64
+	Position      int32
+	Name          string
+	Ttr           int32
+	LinkTokenHash []byte
 }
 
 type Team struct {
@@ -53,4 +63,10 @@ type Team struct {
 	League     string
 	LineupSize int16
 	CreatedAt  time.Time
+}
+
+type UnavailableDate struct {
+	PlayerID     int64
+	HalfSeasonID int64
+	Day          time.Time
 }

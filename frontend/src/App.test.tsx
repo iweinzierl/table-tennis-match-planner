@@ -7,7 +7,15 @@ import {
 } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import type { HalfSeason, Player, Setup } from "./api";
+import type {
+  Answer,
+  HalfSeason,
+  Overview,
+  Player,
+  PlayerStatus,
+  Setup,
+  Sheet,
+} from "./api";
 import { messages } from "./i18n";
 
 const emptySetup: Setup = {
@@ -20,11 +28,37 @@ const team = { name: "TTC", league: "", lineupSize: 4 };
 const ada = { id: 1, name: "Ada", ttr: 1700 };
 const ben = { id: 2, name: "Ben", ttr: 1600 };
 
+const schedule = {
+  teamName: "TTC",
+  halfSeason: {
+    name: "Rückrunde",
+    startsOn: "2027-01-04",
+    endsOn: "2027-01-17",
+    weekdays: [1, 5],
+    blockedPeriods: [],
+  },
+  // Monday and Friday of two weeks
+  matchDays: ["2027-01-04", "2027-01-08", "2027-01-11", "2027-01-15"],
+};
+const answered = (answer: Answer): PlayerStatus["response"] => ({
+  ...answer,
+  respondedAt: "2027-01-01T12:00:00Z",
+  enteredBy: "player",
+  outdated: false,
+});
+
 // A small stand-in for the server.
 let email: string | null;
 let setup: Setup;
+let overview: Overview;
+let sheet: Sheet;
 let failWith: number | undefined;
-let requests: { method: string; path: string; body: unknown }[];
+let requests: {
+  method: string;
+  path: string;
+  body: unknown;
+  token: string | undefined;
+}[];
 
 function respond(method: string, path: string, body: unknown): Response {
   if (failWith) return new Response(null, { status: failWith });
@@ -37,6 +71,25 @@ function respond(method: string, path: string, body: unknown): Response {
     case "DELETE /api/session":
       email = null;
       return new Response(null, { status: 204 });
+    case "GET /api/availability":
+      return Response.json(overview);
+    case "PUT /api/availability/1":
+      overview = {
+        ...overview,
+        players: overview.players.map((player) =>
+          player.id === 1
+            ? { ...player, response: answered(body as Answer) }
+            : player,
+        ),
+      };
+      return Response.json(overview);
+    case "POST /api/availability/1/link":
+      return Response.json({ token: "NEW" });
+    case "GET /api/sheet":
+      return Response.json(sheet);
+    case "PUT /api/sheet":
+      sheet = { ...sheet, response: answered(body as Answer) };
+      return Response.json(sheet);
     case "PUT /api/setup/team":
       setup = { ...setup, team: body as Setup["team"] };
       break;
@@ -62,12 +115,27 @@ function respond(method: string, path: string, body: unknown): Response {
 beforeEach(() => {
   email = "coach@example.com";
   setup = { ...emptySetup, team, players: [ada, ben] };
+  overview = {
+    ...schedule,
+    players: [
+      { id: 1, name: "Ada", hasLink: false, response: null },
+      {
+        id: 2,
+        name: "Ben",
+        hasLink: true,
+        response: answered({ note: "ab 20 Uhr", unavailable: ["2027-01-08"] }),
+      },
+    ],
+  };
+  sheet = { ...schedule, playerName: "Ada", response: null };
   failWith = undefined;
   requests = [];
+  window.history.replaceState(null, "", "/mannschaft");
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     const method = init.method ?? "GET";
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
-    requests.push({ method, path, body });
+    const token = new Headers(init.headers).get("Authorization") ?? undefined;
+    requests.push({ method, path, body, token });
     return respond(method, path, body);
   });
 });
@@ -211,4 +279,155 @@ test("returns to the login when the session has ended", async () => {
   await waitFor(() =>
     expect(screen.getByLabelText(messages.login.email)).toBeVisible(),
   );
+});
+
+const day = (name: string) =>
+  within(screen.getByRole("region", { name: messages.editor.list })).getByRole(
+    "button",
+    { name },
+  );
+const savePlayerDates = () =>
+  click(screen.getByRole("button", { name: messages.editor.save }));
+
+test("a player marks days through the personal link", async () => {
+  window.history.replaceState(null, "", "/termine#SECRET");
+  render(<App />);
+  expect(
+    await screen.findByRole("heading", {
+      name: messages.sheet.greeting("Ada"),
+    }),
+  ).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(messages.editor.unsaved);
+
+  click(screen.getByRole("button", { name: "Alle Freitage" }));
+  click(day("Freitag, 15. Januar: Nicht möglich"));
+  click(day("Montag, 4. Januar: Möglich"));
+  expect(screen.getByText(messages.editor.count(2, 4))).toBeVisible();
+  type(screen.getByLabelText(messages.editor.note), "ab 20 Uhr");
+  savePlayerDates();
+
+  await waitFor(() =>
+    expect(screen.getByRole("status")).toHaveTextContent(messages.form.saved),
+  );
+  expect(requests.at(-1)).toMatchObject({
+    path: "/api/sheet",
+    token: "Bearer SECRET",
+    body: { note: "ab 20 Uhr", unavailable: ["2027-01-04", "2027-01-08"] },
+  });
+  // The token must not reach the server in any URL.
+  expect(requests.some(({ path }) => path.includes("SECRET"))).toBe(false);
+
+  click(day("Montag, 4. Januar: Nicht möglich"));
+  expect(screen.getByRole("status")).toHaveTextContent(messages.editor.unsaved);
+});
+
+test("dragging with the mouse marks several days", async () => {
+  window.history.replaceState(null, "", "/termine#SECRET");
+  render(<App />);
+  await screen.findByRole("region", { name: messages.editor.list });
+  const mouse = { pointerType: "mouse", buttons: 1 };
+  fireEvent.pointerDown(day("Montag, 4. Januar: Möglich"), mouse);
+  fireEvent.pointerEnter(day("Freitag, 8. Januar: Möglich"), mouse);
+  fireEvent.pointerEnter(day("Montag, 11. Januar: Möglich"), mouse);
+  fireEvent.pointerEnter(day("Freitag, 15. Januar: Möglich"), {
+    pointerType: "mouse",
+    buttons: 0,
+  });
+  expect(screen.getByText(messages.editor.count(1, 4))).toBeVisible();
+});
+
+test("keeps the marked days when saving fails", async () => {
+  window.history.replaceState(null, "", "/termine#SECRET");
+  render(<App />);
+  await screen.findByRole("region", { name: messages.editor.list });
+  click(day("Montag, 4. Januar: Möglich"));
+  failWith = 500;
+  savePlayerDates();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    messages.form.failed,
+  );
+  expect(day("Montag, 4. Januar: Nicht möglich")).toBeVisible();
+});
+
+test("explains that a link is not valid", async () => {
+  window.history.replaceState(null, "", "/termine#OLD");
+  failWith = 404;
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    messages.sheet.unknownLink,
+  );
+});
+
+test("asks to check the dates again after new match days", async () => {
+  window.history.replaceState(null, "", "/termine#SECRET");
+  const response = answered({ note: "", unavailable: [] });
+  sheet = { ...sheet, response: response && { ...response, outdated: true } };
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    messages.editor.outdated,
+  );
+  savePlayerDates();
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(screen.getByRole("status")).toHaveTextContent(messages.form.saved);
+});
+
+test("the coach sees the responses and creates links", async () => {
+  window.history.replaceState(null, "", "/");
+  render(<App />);
+  expect(
+    await screen.findByText(messages.responses.answered(1, 2)),
+  ).toBeVisible();
+  const card = (name: string) => within(screen.getByRole("listitem", { name }));
+  expect(card("Ben").getByText(/Fehlt an 1 von 4 Spieltagen/)).toBeVisible();
+  expect(
+    card("Ada").getByText(messages.responses.status.missing),
+  ).toBeVisible();
+
+  click(
+    card("Ada").getByRole("button", { name: messages.responses.createLink }),
+  );
+  expect(
+    await card("Ada").findByLabelText(messages.responses.linkLabel("Ada")),
+  ).toHaveValue(`${window.location.origin}/termine#NEW`);
+
+  // Ben's link would stop working, so this needs a confirmation.
+  const before = requests.length;
+  click(
+    card("Ben").getByRole("button", { name: messages.responses.renewLink }),
+  );
+  expect(card("Ben").getByText(messages.responses.renewWarning)).toBeVisible();
+  expect(requests).toHaveLength(before);
+});
+
+test("the coach enters dates for a player", async () => {
+  window.history.replaceState(null, "", "/");
+  render(<App />);
+  const [edit] = await screen.findAllByRole("link", {
+    name: messages.responses.edit,
+  });
+  click(edit as HTMLElement);
+  expect(
+    await screen.findByRole("heading", {
+      name: messages.responses.editTitle("Ada"),
+    }),
+  ).toBeVisible();
+  click(day("Montag, 11. Januar: Möglich"));
+  savePlayerDates();
+  await waitFor(() =>
+    expect(lastBody()).toEqual({ note: "", unavailable: ["2027-01-11"] }),
+  );
+  click(screen.getByRole("link", { name: messages.responses.back }));
+  expect(
+    await screen.findByText(messages.responses.answered(2, 2)),
+  ).toBeVisible();
+});
+
+test("guides a new coach to the setup", async () => {
+  window.history.replaceState(null, "", "/");
+  overview = { teamName: "", halfSeason: null, matchDays: [], players: [] };
+  render(<App />);
+  click(
+    await screen.findByRole("link", { name: messages.responses.goToSetup }),
+  );
+  expect(await section(messages.team.title)).toBeVisible();
 });

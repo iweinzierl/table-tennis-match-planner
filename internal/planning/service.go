@@ -48,7 +48,7 @@ func (s *Service) Setup(ctx context.Context, coachID int64) (Setup, error) {
 			setup.Players = append(setup.Players, Player{ID: p.ID, Name: p.Name, TTR: p.Ttr})
 		}
 
-		setup.HalfSeason, err = readHalfSeason(ctx, queries, team.ID)
+		_, setup.HalfSeason, err = LoadHalfSeason(ctx, queries, team.ID)
 		if setup.HalfSeason != nil {
 			setup.MatchDays = setup.HalfSeason.MatchDays()
 		}
@@ -60,17 +60,19 @@ func (s *Service) Setup(ctx context.Context, coachID int64) (Setup, error) {
 	return setup, nil
 }
 
-func readHalfSeason(ctx context.Context, queries *store.Queries, teamID int64) (*HalfSeason, error) {
+// LoadHalfSeason returns the team's half-season and its ID, or nil if there is
+// none.
+func LoadHalfSeason(ctx context.Context, queries *store.Queries, teamID int64) (int64, *HalfSeason, error) {
 	row, err := queries.GetHalfSeason(ctx, teamID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+		return 0, nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read half-season: %w", err)
+		return 0, nil, fmt.Errorf("read half-season: %w", err)
 	}
 	periods, err := queries.ListBlockedPeriods(ctx, row.ID)
 	if err != nil {
-		return nil, fmt.Errorf("read blocked periods: %w", err)
+		return 0, nil, fmt.Errorf("read blocked periods: %w", err)
 	}
 	half := &HalfSeason{
 		Name:           row.Name,
@@ -83,7 +85,7 @@ func readHalfSeason(ctx context.Context, queries *store.Queries, teamID int64) (
 		half.BlockedPeriods = append(half.BlockedPeriods,
 			BlockedPeriod{Name: p.Name, StartsOn: Date{p.StartsOn}, EndsOn: Date{p.EndsOn}})
 	}
-	return half, nil
+	return row.ID, half, nil
 }
 
 // SaveTeam creates or changes the coach's team.
@@ -148,12 +150,17 @@ func savePlayer(ctx context.Context, queries *store.Queries, teamID int64, posit
 	return nil
 }
 
-// SaveHalfSeason creates or changes the half-season of the coach's team.
+// SaveHalfSeason creates or changes the half-season of the coach's team. When
+// this adds match days, players who have already answered are asked again.
 func (s *Service) SaveHalfSeason(ctx context.Context, coachID int64, half HalfSeason) error {
 	if err := half.normalize(); err != nil {
 		return err
 	}
 	return s.changeTeam(ctx, coachID, func(queries *store.Queries, teamID int64) error {
+		_, previous, err := LoadHalfSeason(ctx, queries, teamID)
+		if err != nil {
+			return err
+		}
 		id, err := queries.UpsertHalfSeason(ctx, store.UpsertHalfSeasonParams{
 			TeamID: teamID, Name: half.Name,
 			StartsOn: half.StartsOn.Time, EndsOn: half.EndsOn.Time, Weekdays: half.Weekdays,
@@ -170,6 +177,11 @@ func (s *Service) SaveHalfSeason(ctx context.Context, coachID int64, half HalfSe
 			})
 			if err != nil {
 				return fmt.Errorf("save blocked period: %w", err)
+			}
+		}
+		if previous != nil && hasNewDays(previous.MatchDays(), half.MatchDays()) {
+			if err := queries.MarkResponsesOutdated(ctx, id); err != nil {
+				return fmt.Errorf("mark responses as outdated: %w", err)
 			}
 		}
 		return nil

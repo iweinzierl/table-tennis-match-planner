@@ -6,6 +6,11 @@ export const de = {
   retry: "Erneut versuchen",
   logout: "Abmelden",
   logoutFailed: "Abmelden hat nicht geklappt. Bitte versuche es erneut.",
+  nav: {
+    label: "Bereiche",
+    responses: "Rückmeldungen",
+    setup: "Mannschaft",
+  },
   login: {
     title: "Anmelden",
     text: "Melde dich als Trainer an, um deine Mannschaft zu verwalten.",
@@ -39,7 +44,7 @@ export const de = {
   },
   players: {
     title: "Spieler",
-    text: "Die Reihenfolge entspricht der Position in der Mannschaft.",
+    text: "Die Reihenfolge entspricht der Position in der Mannschaft. Wer entfernt wird, verliert auch seine Rückmeldung.",
     empty: "Noch keine Spieler eingetragen.",
     player: (position: number) => `Spieler ${position}`,
     name: "Name",
@@ -76,5 +81,72 @@ export const de = {
     removeBlockedPeriod: (name: string) => `${name} entfernen`,
     matchDays: (count: number) =>
       count === 1 ? "1 möglicher Spieltag" : `${count} mögliche Spieltage`,
+  },
+  responses: {
+    title: "Rückmeldungen",
+    answered: (count: number, total: number) =>
+      `${count} von ${total} Spielern haben geantwortet`,
+    incomplete:
+      "Trage zuerst deine Spieler und die Halbserie ein. Danach sammelst du hier die Abwesenheiten.",
+    goToSetup: "Mannschaft einrichten",
+    status: {
+      missing: "Offen",
+      outdated: "Erneut fragen",
+      answered: "Beantwortet",
+    },
+    unavailable: (count: number, total: number) => {
+      if (count === 0) return "Kann an allen Spieltagen";
+      return `Fehlt an ${count} von ${total} Spieltagen`;
+    },
+    enteredBy: {
+      player: (date: string) => `vom Spieler am ${date}`,
+      coach: (date: string) => `von dir am ${date}`,
+    },
+    outdatedHint: "Seitdem sind Spieltage dazugekommen.",
+    edit: "Termine eintragen",
+    createLink: "Link erstellen",
+    renewLink: "Neuen Link erstellen",
+    renewWarning:
+      "Der bisherige Link funktioniert dann nicht mehr. Die Rückmeldung bleibt erhalten.",
+    cancel: "Abbrechen",
+    linkLabel: (name: string) => `Persönlicher Link für ${name}`,
+    linkHint:
+      "Schicke den Link nur an diesen Spieler. Er wird hier nur jetzt angezeigt.",
+    copy: "Kopieren",
+    copied: "Kopiert",
+    linkFailed: "Der Link konnte nicht erstellt werden.",
+    back: "Zurück zu den Rückmeldungen",
+    editTitle: (name: string) => `Termine von ${name}`,
+    editText: "Markiere die Tage, an denen der Spieler nicht kann.",
+    unknownPlayer: "Diesen Spieler gibt es nicht mehr.",
+  },
+  sheet: {
+    greeting: (name: string) => `Hallo ${name}`,
+    text: "Tippe auf die Tage, an denen du nicht spielen kannst. Alle anderen gelten als möglich.",
+    alwaysSave:
+      "Speichere bitte auch, wenn du immer kannst. Dann weiß dein Trainer Bescheid.",
+    unknownLink:
+      "Dieser Link ist nicht mehr gültig. Bitte frage deinen Trainer nach einem neuen.",
+    noMatchDays:
+      "Noch stehen keine Spieltage fest. Bitte schau später wieder vorbei.",
+  },
+  editor: {
+    outdated:
+      "Seit der letzten Rückmeldung sind Spieltage dazugekommen. Bitte prüfe die Termine und speichere erneut.",
+    presets: "Schnellauswahl",
+    allOf: (weekday: string) => `Alle ${weekday}e`,
+    clear: "Auswahl aufheben",
+    list: "Spieltage",
+    week: (number: number) => `KW ${number}`,
+    dragHint: "Klicken oder ziehen",
+    calendar: "Überblick",
+    available: "Möglich",
+    unavailable: "Nicht möglich",
+    note: "Notiz für den Trainer (optional)",
+    notePlaceholder: "z. B. freitags erst ab 20 Uhr",
+    count: (available: number, total: number) =>
+      `An ${available} von ${total} Tagen dabei`,
+    save: "Speichern",
+    unsaved: "Noch nicht gespeichert",
   },
 };

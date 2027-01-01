@@ -19,6 +19,38 @@ export type Setup = {
   matchDays: string[];
 };
 
+export type Schedule = {
+  teamName: string;
+  halfSeason: HalfSeason | null;
+  matchDays: string[];
+};
+
+export type PlayerResponse = {
+  respondedAt: string;
+  enteredBy: "player" | "coach";
+  note: string;
+  /** Match days were added after the response. */
+  outdated: boolean;
+  unavailable: string[];
+};
+
+/** What a player's personal link shows. */
+export type Sheet = Schedule & {
+  playerName: string;
+  response: PlayerResponse | null;
+};
+
+export type PlayerStatus = {
+  id: number;
+  name: string;
+  hasLink: boolean;
+  response: PlayerResponse | null;
+};
+
+export type Overview = Schedule & { players: PlayerStatus[] };
+
+export type Answer = { note: string; unavailable: string[] };
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -32,11 +64,14 @@ async function request(
   method: string,
   path: string,
   body?: unknown,
+  token?: string,
 ): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token !== undefined) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(path, {
     method,
-    headers:
-      body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new ApiError(response.status);
@@ -59,4 +94,17 @@ export const api = {
     json<Setup>(request("PUT", "/api/setup/players", players)),
   saveHalfSeason: (halfSeason: HalfSeason) =>
     json<Setup>(request("PUT", "/api/setup/half-season", halfSeason)),
+
+  overview: () => json<Overview>(request("GET", "/api/availability")),
+  answerAsCoach: (playerId: number, answer: Answer) =>
+    json<Overview>(request("PUT", `/api/availability/${playerId}`, answer)),
+  createLink: (playerId: number) =>
+    json<{ token: string }>(
+      request("POST", `/api/availability/${playerId}/link`),
+    ),
+
+  sheet: (token: string) =>
+    json<Sheet>(request("GET", "/api/sheet", undefined, token)),
+  answerAsPlayer: (token: string, answer: Answer) =>
+    json<Sheet>(request("PUT", "/api/sheet", answer, token)),
 };
