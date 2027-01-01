@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres: &postgres
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: spinplan
+          POSTGRES_PASSWORD: spinplan
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U spinplan"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://spinplan:spinplan@localhost:5432/spinplan
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: test -z "$(gofmt -l cmd internal)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres: *postgres
+    env:
+      DATABASE_URL: postgres://spinplan:spinplan@localhost:5432/spinplan
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: make build
+      - name: Install browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - run: npm --prefix frontend run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t spinplan .
+      - name: Start image and wait until it is healthy
+        run: |
+          docker network create test
+          docker run -d --name db --network test -e POSTGRES_PASSWORD=test postgres:17-alpine
+          timeout 60 sh -c 'until docker exec db pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          docker run -d --name app --network test --read-only \
+            -e DATABASE_URL=postgres://postgres:test@db:5432/postgres spinplan
+          timeout 30 sh -c 'until docker exec app /spinplan healthcheck; do sleep 1; done' \
+            || { docker logs app; exit 1; }

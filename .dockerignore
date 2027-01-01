@@ -1,0 +1,11 @@
+*
+!cmd
+!internal
+!frontend
+!go.mod
+!go.sum
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+**/node_modules
+frontend/test-results
+frontend/playwright-report
