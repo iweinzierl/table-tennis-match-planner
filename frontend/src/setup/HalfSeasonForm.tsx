@@ -6,6 +6,7 @@ import { api, type BlockedPeriod, type HalfSeason } from "../api";
 import { Button, IconButton } from "../components/Button";
 import { TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
+import { WeekdaySelect } from "../components/WeekdaySelect";
 import { messages } from "../i18n";
 import { changeRow, type Row, toRow } from "./rows";
 import { SectionForm, type SectionProps } from "./SectionForm";
@@ -36,13 +37,6 @@ export function HalfSeasonForm({
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
   const changePeriod = (key: string, part: Partial<BlockedPeriod>) =>
     change({ blockedPeriods: changeRow(draft.blockedPeriods, key, part) });
-
-  function toggleWeekday(day: number) {
-    const weekdays = draft.weekdays.includes(day)
-      ? draft.weekdays.filter((other) => other !== day)
-      : [...draft.weekdays, day];
-    change({ weekdays });
-  }
 
   function validate() {
     if (draft.weekdays.length === 0) return text.weekdayRequired;
@@ -81,28 +75,11 @@ export function HalfSeasonForm({
         <DateFields period={draft} onChange={change} />
       </div>
 
-      <fieldset>
-        <legend className="mb-gutter-xs text-label-lg text-on-surface-variant">
-          {text.weekdays}
-        </legend>
-        <div className="flex flex-wrap gap-gutter-sm">
-          {text.weekdayShort.map((short, index) => (
-            <label
-              key={short}
-              className="relative flex h-11 min-w-11 cursor-pointer items-center justify-center rounded-full border border-outline-variant px-gutter-sm text-label-lg has-checked:border-primary has-checked:bg-primary has-checked:text-on-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary"
-            >
-              <input
-                type="checkbox"
-                className="sr-only"
-                aria-label={text.weekdayNames[index]}
-                checked={draft.weekdays.includes(index + 1)}
-                onChange={() => toggleWeekday(index + 1)}
-              />
-              {short}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <WeekdaySelect
+        legend={text.weekdays}
+        selected={draft.weekdays}
+        onChange={(weekdays) => change({ weekdays })}
+      />
 
       <div className="flex flex-col items-start gap-gutter-md">
         <h3 className="text-title-md">{text.blockedPeriods}</h3>

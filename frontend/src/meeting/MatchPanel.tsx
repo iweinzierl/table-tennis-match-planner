@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, type Match, type Plan, type Strength } from "../api";
 import { Button } from "../components/Button";
 import { SelectField } from "../components/Field";
+import { WeekdayFilter } from "../components/WeekdayFilter";
 import {
   formatLong,
   formatMonth,
@@ -11,13 +12,11 @@ import {
 } from "../dates";
 import { formatNumber, messages } from "../i18n";
 import { missingText } from "../strength/missingText";
-import { freeDays } from "./candidates";
+import { type CandidateFilter, freeDays } from "./candidates";
 import { MatchForm } from "./MatchForm";
 import type { Change } from "./usePlan";
 
 const text = messages.meeting;
-
-export type CandidateFilter = { onlyBest: boolean; month: string };
 
 type MatchPanelProps = {
   match: Match;
@@ -125,6 +124,11 @@ export function MatchPanel({
           ))}
         </SelectField>
       </div>
+      <WeekdayFilter
+        matchDays={team.matchDays}
+        selected={filter.weekdays}
+        onChange={(weekdays) => onFilter({ ...filter, weekdays })}
+      />
       {days.length === 0 && (
         <p className="text-body-md text-on-surface-variant">
           {text.noCandidates}
