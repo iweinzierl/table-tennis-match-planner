@@ -17,10 +17,10 @@ metadata:
 spec:
   ingressClassName: traefik
   tls:
-    - hosts: [spinplan.iweinzierl.com]
+    - hosts: [spinplan.iweinzierl.de]
       secretName: spinplan-tls
   rules:
-    - host: spinplan.iweinzierl.com
+    - host: spinplan.iweinzierl.de
       http:
         paths:
           - path: /
