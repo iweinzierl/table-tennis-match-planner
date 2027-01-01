@@ -37,6 +37,10 @@ Without `TEST_DATABASE_URL`, a plain `go test ./...` skips the database tests;
 the Makefile sets it to the development database, where each test uses its own
 temporary schema.
 
+## Deployment
+
+See [deploy/README.md](deploy/README.md).
+
 ## Configuration
 
 | Variable | Default | Meaning |
