@@ -9,6 +9,7 @@ import (
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/meeting"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 )
 
@@ -23,6 +24,7 @@ type api struct {
 	accounts     *account.Service
 	planning     *planning.Service
 	availability *availability.Service
+	meeting      *meeting.Service
 }
 
 func (a *api) register(mux *http.ServeMux) {
@@ -39,6 +41,13 @@ func (a *api) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/availability", a.asCoach(a.getOverview))
 	mux.HandleFunc("PUT /api/availability/{player}", a.asCoach(a.answerAsCoach))
 	mux.HandleFunc("POST /api/availability/{player}/link", a.asCoach(a.createLink))
+
+	mux.HandleFunc("POST /api/matches", a.asCoach(a.addMatch))
+	mux.HandleFunc("PUT /api/matches/{match}", a.asCoach(changeMatch(a, a.meeting.UpdateMatch)))
+	mux.HandleFunc("DELETE /api/matches/{match}", a.asCoach(a.deleteMatch))
+	mux.HandleFunc("PUT /api/matches/{match}/date", a.asCoach(changeMatch(a, a.meeting.SetDate)))
+	mux.HandleFunc("PUT /api/shortlist/{day}", a.asCoach(a.setShortlisted(true)))
+	mux.HandleFunc("DELETE /api/shortlist/{day}", a.asCoach(a.setShortlisted(false)))
 
 	// Players have no account. The token of their link identifies them.
 	mux.HandleFunc("GET /api/sheet", a.asPlayer(a.getSheet))
@@ -166,6 +175,10 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code = http.StatusConflict, "no_half_season"
 	case errors.Is(err, availability.ErrUnknownPlayer):
 		status, code = http.StatusNotFound, "unknown_player"
+	case errors.Is(err, meeting.ErrUnknownMatch):
+		status, code = http.StatusNotFound, "unknown_match"
+	case errors.Is(err, meeting.ErrDateTaken):
+		status, code = http.StatusConflict, "date_taken"
 	case errors.Is(err, account.ErrNoSession):
 		status, code = http.StatusUnauthorized, "no_session"
 	case errors.Is(err, account.ErrInvalidCredentials):

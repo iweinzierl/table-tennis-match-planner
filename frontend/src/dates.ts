@@ -32,6 +32,13 @@ export const formatWeekday = formatter({
 });
 /** "04.01." */
 export const formatNumeric = formatter({ day: "2-digit", month: "2-digit" });
+/** "Mo., 04.01.2027" */
+export const formatFull = formatter({
+  weekday: "short",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 /** "Januar" */
 export const formatMonth = formatter({ month: "long" });
 

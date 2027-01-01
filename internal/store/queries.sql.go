@@ -8,7 +8,23 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const addShortlistedDate = `-- name: AddShortlistedDate :exec
+INSERT INTO shortlisted_dates (half_season_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type AddShortlistedDateParams struct {
+	HalfSeasonID int64
+	Day          time.Time
+}
+
+func (q *Queries) AddShortlistedDate(ctx context.Context, arg AddShortlistedDateParams) error {
+	_, err := q.db.Exec(ctx, addShortlistedDate, arg.HalfSeasonID, arg.Day)
+	return err
+}
 
 const createBlockedPeriod = `-- name: CreateBlockedPeriod :exec
 INSERT INTO blocked_periods (half_season_id, name, starts_on, ends_on)
@@ -44,6 +60,30 @@ type CreateCoachSessionParams struct {
 
 func (q *Queries) CreateCoachSession(ctx context.Context, arg CreateCoachSessionParams) error {
 	_, err := q.db.Exec(ctx, createCoachSession, arg.TokenHash, arg.CoachID, arg.ExpiresAt)
+	return err
+}
+
+const createMatch = `-- name: CreateMatch :exec
+INSERT INTO matches (half_season_id, opponent, is_home, start_time, note)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type CreateMatchParams struct {
+	HalfSeasonID int64
+	Opponent     string
+	IsHome       bool
+	StartTime    string
+	Note         string
+}
+
+func (q *Queries) CreateMatch(ctx context.Context, arg CreateMatchParams) error {
+	_, err := q.db.Exec(ctx, createMatch,
+		arg.HalfSeasonID,
+		arg.Opponent,
+		arg.IsHome,
+		arg.StartTime,
+		arg.Note,
+	)
 	return err
 }
 
@@ -109,6 +149,23 @@ DELETE FROM coach_sessions WHERE expires_at <= now()
 func (q *Queries) DeleteExpiredCoachSessions(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteExpiredCoachSessions)
 	return err
+}
+
+const deleteMatch = `-- name: DeleteMatch :execrows
+DELETE FROM matches WHERE id = $1 AND half_season_id = $2
+`
+
+type DeleteMatchParams struct {
+	ID           int64
+	HalfSeasonID int64
+}
+
+func (q *Queries) DeleteMatch(ctx context.Context, arg DeleteMatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMatch, arg.ID, arg.HalfSeasonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deletePlayersExcept = `-- name: DeletePlayersExcept :exec
@@ -315,6 +372,47 @@ func (q *Queries) ListBlockedPeriods(ctx context.Context, halfSeasonID int64) ([
 	return items, nil
 }
 
+const listMatches = `-- name: ListMatches :many
+SELECT id, opponent, is_home, start_time, note, agreed_on
+FROM matches WHERE half_season_id = $1 ORDER BY id
+`
+
+type ListMatchesRow struct {
+	ID        int64
+	Opponent  string
+	IsHome    bool
+	StartTime string
+	Note      string
+	AgreedOn  pgtype.Date
+}
+
+func (q *Queries) ListMatches(ctx context.Context, halfSeasonID int64) ([]ListMatchesRow, error) {
+	rows, err := q.db.Query(ctx, listMatches, halfSeasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMatchesRow
+	for rows.Next() {
+		var i ListMatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Opponent,
+			&i.IsHome,
+			&i.StartTime,
+			&i.Note,
+			&i.AgreedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlayerStatus = `-- name: ListPlayerStatus :many
 SELECT id, name, ttr, (link_token_hash IS NOT NULL)::boolean AS has_link
 FROM players WHERE team_id = $1 ORDER BY position
@@ -421,6 +519,30 @@ func (q *Queries) ListResponses(ctx context.Context, halfSeasonID int64) ([]List
 	return items, nil
 }
 
+const listShortlistedDates = `-- name: ListShortlistedDates :many
+SELECT day FROM shortlisted_dates WHERE half_season_id = $1 ORDER BY day
+`
+
+func (q *Queries) ListShortlistedDates(ctx context.Context, halfSeasonID int64) ([]time.Time, error) {
+	rows, err := q.db.Query(ctx, listShortlistedDates, halfSeasonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []time.Time
+	for rows.Next() {
+		var day time.Time
+		if err := rows.Scan(&day); err != nil {
+			return nil, err
+		}
+		items = append(items, day)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnavailableDates = `-- name: ListUnavailableDates :many
 SELECT player_id, day FROM unavailable_dates WHERE half_season_id = $1 ORDER BY day
 `
@@ -479,6 +601,38 @@ func (q *Queries) MarkResponsesOutdated(ctx context.Context, halfSeasonID int64)
 	return err
 }
 
+const removeShortlistedDate = `-- name: RemoveShortlistedDate :exec
+DELETE FROM shortlisted_dates WHERE half_season_id = $1 AND day = $2
+`
+
+type RemoveShortlistedDateParams struct {
+	HalfSeasonID int64
+	Day          time.Time
+}
+
+func (q *Queries) RemoveShortlistedDate(ctx context.Context, arg RemoveShortlistedDateParams) error {
+	_, err := q.db.Exec(ctx, removeShortlistedDate, arg.HalfSeasonID, arg.Day)
+	return err
+}
+
+const setMatchDate = `-- name: SetMatchDate :execrows
+UPDATE matches SET agreed_on = $1 WHERE id = $2 AND half_season_id = $3
+`
+
+type SetMatchDateParams struct {
+	AgreedOn     pgtype.Date
+	ID           int64
+	HalfSeasonID int64
+}
+
+func (q *Queries) SetMatchDate(ctx context.Context, arg SetMatchDateParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMatchDate, arg.AgreedOn, arg.ID, arg.HalfSeasonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setPlayerLink = `-- name: SetPlayerLink :execrows
 UPDATE players p SET link_token_hash = $1
 FROM teams t
@@ -493,6 +647,35 @@ type SetPlayerLinkParams struct {
 
 func (q *Queries) SetPlayerLink(ctx context.Context, arg SetPlayerLinkParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setPlayerLink, arg.TokenHash, arg.PlayerID, arg.CoachID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateMatch = `-- name: UpdateMatch :execrows
+UPDATE matches SET opponent = $1, is_home = $2, start_time = $3, note = $4
+WHERE id = $5 AND half_season_id = $6
+`
+
+type UpdateMatchParams struct {
+	Opponent     string
+	IsHome       bool
+	StartTime    string
+	Note         string
+	ID           int64
+	HalfSeasonID int64
+}
+
+func (q *Queries) UpdateMatch(ctx context.Context, arg UpdateMatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateMatch,
+		arg.Opponent,
+		arg.IsHome,
+		arg.StartTime,
+		arg.Note,
+		arg.ID,
+		arg.HalfSeasonID,
+	)
 	if err != nil {
 		return 0, err
 	}

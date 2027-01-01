@@ -73,7 +73,7 @@ type BlockedPeriod struct {
 
 func (t *Team) normalize() error {
 	var err error
-	if t.Name, err = cleanName("team name", t.Name); err != nil {
+	if t.Name, err = CleanName("team name", t.Name); err != nil {
 		return err
 	}
 	t.League = strings.TrimSpace(t.League)
@@ -94,7 +94,7 @@ func normalizePlayers(players []Player) error {
 	for i := range players {
 		p := &players[i]
 		var err error
-		if p.Name, err = cleanName("player name", p.Name); err != nil {
+		if p.Name, err = CleanName("player name", p.Name); err != nil {
 			return err
 		}
 		if p.TTR < 1 || p.TTR > maxTTR {
@@ -110,7 +110,7 @@ func normalizePlayers(players []Player) error {
 
 func (h *HalfSeason) normalize() error {
 	var err error
-	if h.Name, err = cleanName("half-season name", h.Name); err != nil {
+	if h.Name, err = CleanName("half-season name", h.Name); err != nil {
 		return err
 	}
 	if err := checkRange(h.StartsOn, h.EndsOn); err != nil {
@@ -132,7 +132,7 @@ func (h *HalfSeason) normalize() error {
 	}
 	for i := range h.BlockedPeriods {
 		p := &h.BlockedPeriods[i]
-		if p.Name, err = cleanName("name of a blocked period", p.Name); err != nil {
+		if p.Name, err = CleanName("name of a blocked period", p.Name); err != nil {
 			return err
 		}
 		if err := checkRange(p.StartsOn, p.EndsOn); err != nil {
@@ -142,7 +142,9 @@ func (h *HalfSeason) normalize() error {
 	return nil
 }
 
-func cleanName(field, value string) (string, error) {
+// CleanName trims a required name and limits its length. The field is named in
+// the error.
+func CleanName(field, value string) (string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", invalid("the %s is missing", field)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/account"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/meeting"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 )
 
@@ -29,6 +30,7 @@ type Dependencies struct {
 	Accounts     *account.Service
 	Planning     *planning.Service
 	Availability *availability.Service
+	Meeting      *meeting.Service
 	Frontend     fs.FS
 }
 
@@ -36,7 +38,10 @@ type Dependencies struct {
 func New(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", handleHealth(deps.DB))
-	(&api{accounts: deps.Accounts, planning: deps.Planning, availability: deps.Availability}).register(mux)
+	(&api{
+		accounts: deps.Accounts, planning: deps.Planning,
+		availability: deps.Availability, meeting: deps.Meeting,
+	}).register(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
 	})

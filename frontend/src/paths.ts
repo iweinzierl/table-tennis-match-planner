@@ -4,6 +4,7 @@ const playerPrefix = "/rueckmeldung/";
 export const paths = {
   responses: "/",
   strength: "/spieltage",
+  meeting: "/treffen",
   setup: "/mannschaft",
   player: (id: number) => `${playerPrefix}${id}`,
   playerIdOf: (path: string): number | undefined => {

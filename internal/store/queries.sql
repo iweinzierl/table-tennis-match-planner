@@ -112,3 +112,30 @@ SELECT @player_id, @half_season_id, unnest(@days::date[]);
 
 -- name: MarkResponsesOutdated :exec
 UPDATE availability_responses SET outdated = true WHERE half_season_id = @half_season_id;
+
+-- name: ListMatches :many
+SELECT id, opponent, is_home, start_time, note, agreed_on
+FROM matches WHERE half_season_id = @half_season_id ORDER BY id;
+
+-- name: CreateMatch :exec
+INSERT INTO matches (half_season_id, opponent, is_home, start_time, note)
+VALUES (@half_season_id, @opponent, @is_home, @start_time, @note);
+
+-- name: UpdateMatch :execrows
+UPDATE matches SET opponent = @opponent, is_home = @is_home, start_time = @start_time, note = @note
+WHERE id = @id AND half_season_id = @half_season_id;
+
+-- name: SetMatchDate :execrows
+UPDATE matches SET agreed_on = @agreed_on WHERE id = @id AND half_season_id = @half_season_id;
+
+-- name: DeleteMatch :execrows
+DELETE FROM matches WHERE id = @id AND half_season_id = @half_season_id;
+
+-- name: ListShortlistedDates :many
+SELECT day FROM shortlisted_dates WHERE half_season_id = @half_season_id ORDER BY day;
+
+-- name: AddShortlistedDate :exec
+INSERT INTO shortlisted_dates (half_season_id, day) VALUES (@half_season_id, @day) ON CONFLICT DO NOTHING;
+
+-- name: RemoveShortlistedDate :exec
+DELETE FROM shortlisted_dates WHERE half_season_id = @half_season_id AND day = @day;

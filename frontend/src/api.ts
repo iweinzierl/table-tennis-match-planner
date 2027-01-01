@@ -65,8 +65,25 @@ export type RankedDay = {
   unconfirmed: number[];
 };
 
+export type MatchDetails = {
+  opponent: string;
+  isHome: boolean;
+  /** Local start time as HH:MM. */
+  time: string;
+  note: string;
+};
+
+/** `date` is null until the coaches have agreed on a day. */
+export type Match = MatchDetails & { id: number; date: string | null };
+
+export type Plan = {
+  matches: Match[];
+  /** Days that the coach wants to offer at the meeting. */
+  shortlist: string[];
+};
+
 /** `ranking` holds the match days, strongest first. */
-export type Strength = Overview & { ranking: RankedDay[] };
+export type Strength = Overview & Plan & { ranking: RankedDay[] };
 
 export type Answer = { note: string; unavailable: string[] };
 
@@ -115,6 +132,18 @@ export const api = {
     json<Setup>(request("PUT", "/api/setup/half-season", halfSeason)),
 
   strength: () => json<Strength>(request("GET", "/api/strength")),
+  addMatch: (match: MatchDetails) =>
+    json<Plan>(request("POST", "/api/matches", match)),
+  updateMatch: (id: number, match: MatchDetails) =>
+    json<Plan>(request("PUT", `/api/matches/${id}`, match)),
+  deleteMatch: (id: number) =>
+    json<Plan>(request("DELETE", `/api/matches/${id}`)),
+  setMatchDate: (id: number, date: string | null) =>
+    json<Plan>(request("PUT", `/api/matches/${id}/date`, date)),
+  setShortlisted: (day: string, shortlisted: boolean) =>
+    json<Plan>(
+      request(shortlisted ? "PUT" : "DELETE", `/api/shortlist/${day}`),
+    ),
   overview: () => json<Overview>(request("GET", "/api/availability")),
   answerAsCoach: (playerId: number, answer: Answer) =>
     json<Overview>(request("PUT", `/api/availability/${playerId}`, answer)),

@@ -10,7 +10,10 @@ import { App } from "./App";
 import type {
   Answer,
   HalfSeason,
+  Match,
+  MatchDetails,
   Overview,
+  Plan,
   Player,
   PlayerStatus,
   RankedDay,
@@ -61,6 +64,7 @@ let setup: Setup;
 let overview: Overview;
 let sheet: Sheet;
 let ranking: RankedDay[];
+let plan: Plan;
 let failWith: number | undefined;
 let requests: {
   method: string;
@@ -69,8 +73,39 @@ let requests: {
   token: string | undefined;
 }[];
 
+function changePlan(method: string, path: string, body: unknown): Plan {
+  const [, , resource, key, part] = path.split("/");
+  const { matches, shortlist } = plan;
+  if (resource === "shortlist") {
+    const others = shortlist.filter((day) => day !== key);
+    return {
+      matches,
+      shortlist: method === "PUT" ? [...others, key as string] : others,
+    };
+  }
+  if (method === "POST") {
+    const added = { ...(body as MatchDetails), id: 50, date: null };
+    return { matches: [...matches, added], shortlist };
+  }
+  const id = Number(key);
+  if (method === "DELETE")
+    return { matches: matches.filter((match) => match.id !== id), shortlist };
+  const update =
+    part === "date" ? { date: body as string | null } : (body as MatchDetails);
+  return {
+    matches: matches.map((match) =>
+      match.id === id ? { ...match, ...update } : match,
+    ),
+    shortlist,
+  };
+}
+
 function respond(method: string, path: string, body: unknown): Response {
   if (failWith) return new Response(null, { status: failWith });
+  if (/^\/api\/(matches|shortlist)/.test(path)) {
+    plan = changePlan(method, path, body);
+    return Response.json(plan);
+  }
   switch (`${method} ${path}`) {
     case "GET /api/session":
       return Response.json({ email });
@@ -81,7 +116,7 @@ function respond(method: string, path: string, body: unknown): Response {
       email = null;
       return new Response(null, { status: 204 });
     case "GET /api/strength":
-      return Response.json({ ...overview, ranking });
+      return Response.json({ ...overview, ...plan, ranking });
     case "GET /api/availability":
       return Response.json(overview);
     case "PUT /api/availability/1":
@@ -147,6 +182,7 @@ beforeEach(() => {
     rankedDay("2027-01-08", null, [3], [1, 2]),
   ];
   sheet = { ...schedule, playerName: "Ada", response: null };
+  plan = { matches: [], shortlist: [] };
   failWith = undefined;
   requests = [];
   window.history.replaceState(null, "", "/mannschaft");
@@ -494,7 +530,7 @@ test("ranks match days and shows the lineup of the best one", async () => {
     "3. CemErsatz · Unbestätigt1.400",
   ]);
 
-  click(list.getByRole("button", { name: /8\. Januar/ }));
+  click(list.getByRole("button", { name: /8\. Januar.*KW/ }));
   const other = list.getByRole("list", { name: messages.strength.lineup });
   expect(
     within(other)
@@ -505,7 +541,7 @@ test("ranks match days and shows the lineup of the best one", async () => {
     "2. BenFehlt1.600",
     "3. CemVerfügbar · Unbestätigt1.400",
   ]);
-  click(list.getByRole("button", { name: /8\. Januar/ }));
+  click(list.getByRole("button", { name: /8\. Januar.*KW/ }));
   expect(
     list.queryByRole("list", { name: messages.strength.lineup }),
   ).toBeNull();
@@ -534,4 +570,158 @@ test("filters and sorts match days", async () => {
   expect(summary).toHaveTextContent("Alle dabei2 TageStärke 1.650");
   expect(summary).toHaveTextContent("Mit Ausfällen1 TagMindestens 1.500");
   expect(summary).toHaveTextContent("Nicht spielbar1 Tag");
+});
+
+test("shortlists match days", async () => {
+  const list = await openStrength();
+  const shortlist = list.getByRole("button", {
+    name: messages.strength.shortlist("Mo., 4. Januar"),
+  });
+  click(shortlist);
+  await waitFor(() =>
+    expect(shortlist).toHaveAttribute("aria-pressed", "true"),
+  );
+  expect(requests.at(-1)).toMatchObject({
+    method: "PUT",
+    path: "/api/shortlist/2027-01-04",
+  });
+  type(screen.getByLabelText(messages.strength.filter), "shortlisted");
+  expect(shownDays()).toEqual(["4. Januar"]);
+
+  click(shortlist);
+  expect(await screen.findByText(messages.strength.noMatch)).toBeVisible();
+});
+
+const match = (id: number, opponent: string, date: string | null): Match => ({
+  id,
+  opponent,
+  date,
+  isHome: id % 2 === 1,
+  time: "19:30",
+  note: "",
+});
+
+/** Returns the list of matches, which contains the panel of the open one. */
+async function openMeeting() {
+  window.history.replaceState(null, "", "/treffen");
+  render(<App />);
+  return within(
+    await screen.findByRole("region", { name: messages.meeting.matches }),
+  );
+}
+
+const agreeButtons = (list: Awaited<ReturnType<typeof openMeeting>>) =>
+  within(list.getByRole("list", { name: messages.meeting.candidates }))
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label"));
+
+test("agrees on dates one match after the other", async () => {
+  plan = {
+    matches: [
+      match(1, "SV Adler", "2027-01-04"),
+      match(2, "TTC Linden", null),
+      match(3, "VfL Kirchheim", null),
+    ],
+    shortlist: ["2027-01-15"],
+  };
+  const list = await openMeeting();
+  const open = (name: string) => list.getByRole("button", { name });
+
+  // The first open match is selected. Shortlisted days come first; the day of
+  // the other match and the one with too few players are not offered.
+  const isOpen = (name: RegExp) =>
+    expect(list.getByRole("button", { name })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  isOpen(/TTC Linden/);
+  expect(agreeButtons(list)).toEqual([
+    "Fr., 15. Januar vereinbaren",
+    "Mo., 11. Januar vereinbaren",
+  ]);
+  type(list.getByLabelText(messages.meeting.mode.label), "all");
+  expect(agreeButtons(list)).toHaveLength(3);
+
+  click(open("Mo., 11. Januar vereinbaren"));
+  await waitFor(() => isOpen(/VfL Kirchheim/));
+  expect(requests.at(-1)).toMatchObject({
+    path: "/api/matches/2/date",
+    body: "2027-01-11",
+  });
+  const progress = screen.getByRole("region", {
+    name: messages.meeting.progress,
+  });
+  expect(progress).toHaveTextContent("Vereinbart2 von 3");
+  expect(progress).toHaveTextContent("1.6502 von 2 in voller Besetzung");
+  expect(progress).toHaveTextContent("Als Nächstes: VfL Kirchheim");
+
+  failWith = 409;
+  click(open("Fr., 15. Januar vereinbaren"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    messages.plan.dateTaken,
+  );
+});
+
+test("adds, edits and removes a match", async () => {
+  const text = messages.meeting;
+  const list = await openMeeting();
+  const button = (name: string) => list.getByRole("button", { name });
+  expect(list.getByText(text.noMatches)).toBeVisible();
+
+  click(button(text.add));
+  type(list.getByLabelText(text.opponent), "SV Adler");
+  type(list.getByLabelText(text.venue), "away");
+  click(button(text.add));
+  expect(
+    await list.findByRole("button", { name: /Auswärts.*SV Adler/ }),
+  ).toBeVisible();
+  const details = { opponent: "SV Adler", isHome: false, time: "19:30" };
+  expect(lastBody()).toEqual({ ...details, note: "" });
+
+  click(button(text.edit));
+  type(list.getByLabelText(text.note), "Derby");
+  click(button(messages.form.save));
+  expect(
+    await list.findByRole("button", { name: /SV Adler.*Derby/ }),
+  ).toBeVisible();
+  expect(lastBody()).toEqual({ ...details, note: "Derby" });
+
+  click(button(text.remove));
+  expect(list.getByText(text.removeWarning("SV Adler"))).toBeVisible();
+  click(list.getAllByRole("button", { name: text.remove })[1] as HTMLElement);
+  expect(await list.findByText(text.noMatches)).toBeVisible();
+});
+
+test("marks an agreed date that is no match day any more", async () => {
+  plan.matches = [match(1, "SV Adler", "2027-01-05")];
+  const list = await openMeeting();
+  expect(list.getByText(messages.meeting.notPossible)).toBeVisible();
+  click(list.getByRole("button", { name: messages.meeting.clearDate }));
+  expect(await list.findByText(messages.meeting.needsDate)).toBeVisible();
+  expect(lastBody()).toBeNull();
+});
+
+test("copies the agreed dates or shows them for copying", async () => {
+  plan.matches = [
+    match(1, "SV Adler", "2027-01-11"),
+    match(2, "TTC Linden", "2027-01-04"),
+    match(3, "VfL Kirchheim", null),
+  ];
+  const schedule = [
+    "TTC · Rückrunde",
+    "Mo., 04.01.2027, 19:30 Uhr: TTC Linden – TTC (Auswärts)",
+    "Mo., 11.01.2027, 19:30 Uhr: TTC – SV Adler (Heim)",
+  ].join("\n");
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("denied"));
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  await openMeeting();
+  const copy = screen.getByRole("button", { name: messages.meeting.copy });
+  click(copy);
+  expect(await screen.findByLabelText(messages.meeting.schedule)).toHaveValue(
+    schedule,
+  );
+
+  click(copy);
+  await waitFor(() => expect(copy).toHaveTextContent(messages.meeting.copied));
+  expect(writeText).toHaveBeenLastCalledWith(schedule);
 });

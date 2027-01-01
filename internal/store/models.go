@@ -6,6 +6,8 @@ package store
 
 import (
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AvailabilityResponse struct {
@@ -47,6 +49,16 @@ type HalfSeason struct {
 	Weekdays []int32
 }
 
+type Match struct {
+	ID           int64
+	HalfSeasonID int64
+	Opponent     string
+	IsHome       bool
+	StartTime    string
+	Note         string
+	AgreedOn     pgtype.Date
+}
+
 type Player struct {
 	ID            int64
 	TeamID        int64
@@ -54,6 +66,11 @@ type Player struct {
 	Name          string
 	Ttr           int32
 	LinkTokenHash []byte
+}
+
+type ShortlistedDate struct {
+	HalfSeasonID int64
+	Day          time.Time
 }
 
 type Team struct {

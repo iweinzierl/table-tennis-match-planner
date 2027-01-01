@@ -12,6 +12,7 @@ import (
 	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/database/dbtest"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/meeting"
 	"github.com/iweinzierl/table-tennis-match-planner/internal/planning"
 )
 
@@ -34,7 +35,7 @@ func newClient(t *testing.T) *client {
 	}
 	return &client{t: t, handler: New(Dependencies{
 		DB: pool, Accounts: accounts, Planning: planning.NewService(pool),
-		Availability: availability.NewService(pool), Frontend: frontend,
+		Availability: availability.NewService(pool), Meeting: meeting.NewService(pool), Frontend: frontend,
 	})}
 }
 
@@ -119,6 +120,46 @@ func TestOtherWebsitesCannotWrite(t *testing.T) {
 		t.Errorf("status = %d", rec.Code)
 	}
 	c.expect(200, `"team":null`, "GET", "/api/setup", "")
+}
+
+func TestCoachPlansMatches(t *testing.T) {
+	c := newClient(t)
+	match := `{"opponent":"SV Adler","isHome":true,"time":"19:30","note":""}`
+	c.expect(401, "no_session", "POST", "/api/matches", match)
+	c.expect(401, "no_session", "PUT", "/api/matches/1", match)
+	c.expect(401, "no_session", "DELETE", "/api/matches/1", "")
+	c.expect(401, "no_session", "PUT", "/api/matches/1/date", "null")
+	c.expect(401, "no_session", "PUT", "/api/shortlist/2027-01-04", "")
+	c.expect(401, "no_session", "DELETE", "/api/shortlist/2027-01-04", "")
+
+	c.login()
+	c.expect(200, "", "PUT", "/api/setup/team", `{"name":"TTC","lineupSize":4}`)
+	c.expect(409, "no_half_season", "POST", "/api/matches", match)
+	c.expect(200, "", "PUT", "/api/setup/half-season",
+		`{"name":"Rückrunde","startsOn":"2027-01-04","endsOn":"2027-01-10","weekdays":[1]}`)
+	c.expect(422, "invalid", "POST", "/api/matches", `{"opponent":"SV Adler"}`)
+	c.expect(200, `"opponent":"SV Adler"`, "POST", "/api/matches", match)
+	c.expect(200, "", "POST", "/api/matches", match)
+	var plan meeting.Plan
+	if err := json.Unmarshal(c.send("GET", "/api/strength", "").Body.Bytes(), &plan); err != nil {
+		t.Fatal(err)
+	}
+	first := fmt.Sprintf("/api/matches/%d", plan.Matches[0].ID)
+	second := fmt.Sprintf("/api/matches/%d", plan.Matches[1].ID)
+
+	c.expect(200, `"date":"2027-01-04"`, "PUT", first+"/date", `"2027-01-04"`)
+	c.expect(409, "date_taken", "PUT", second+"/date", `"2027-01-04"`)
+	c.expect(400, "malformed", "PUT", second+"/date", `"soon"`)
+	c.expect(200, `"note":"Derby"`, "PUT", second, `{"opponent":"TTC Linden","time":"20:00","note":"Derby"}`)
+	c.expect(200, "", "DELETE", second, "")
+	c.expect(404, "unknown_match", "DELETE", second, "")
+	c.expect(404, "unknown_match", "DELETE", "/api/matches/x", "")
+
+	c.expect(200, `"shortlist":["2027-01-04"]`, "PUT", "/api/shortlist/2027-01-04", "")
+	c.expect(422, "invalid", "PUT", "/api/shortlist/2027-01-05", "")
+	c.expect(400, "malformed", "PUT", "/api/shortlist/monday", "")
+	c.expect(200, `"shortlist":["2027-01-04"]`, "GET", "/api/strength", "")
+	c.expect(200, `"shortlist":[]`, "DELETE", "/api/shortlist/2027-01-04", "")
 }
 
 func TestPlayerUsesLinkWithoutLogin(t *testing.T) {
