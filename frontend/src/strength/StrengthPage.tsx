@@ -5,6 +5,7 @@ import { SelectField } from "../components/Field";
 import { IncompleteSetup } from "../components/IncompleteSetup";
 import { Loaded } from "../components/Loaded";
 import { PageTitle } from "../components/Page";
+import { matchesWeekday, WeekdayFilter } from "../components/WeekdayFilter";
 import { formatMonth, groupByMonth } from "../dates";
 import { formatNumber, messages } from "../i18n";
 import { usePlan } from "../meeting/usePlan";
@@ -40,6 +41,7 @@ function StrengthOverview({
   const { plan, error, change } = usePlan(team, onSessionEnd);
   const [filter, setFilter] = useState<Filter>("all");
   const [month, setMonth] = useState("all");
+  const [weekdays, setWeekdays] = useState<number[]>([]);
   const [byDate, setByDate] = useState(false);
   // undefined: the coach has not chosen yet. null: closed by the coach.
   const [selected, setSelected] = useState<string | null>();
@@ -51,7 +53,8 @@ function StrengthOverview({
         (filter === "shortlisted"
           ? isShortlisted(day.date)
           : categoryOf(day) === filter)) &&
-      (month === "all" || day.date.startsWith(month)),
+      (month === "all" || day.date.startsWith(month)) &&
+      matchesWeekday(day.date, weekdays),
   );
   if (byDate) days.sort((a, b) => a.date.localeCompare(b.date));
 
@@ -113,6 +116,13 @@ function StrengthOverview({
           <option value="strength">{text.byStrength}</option>
           <option value="date">{text.byDate}</option>
         </SelectField>
+        <div className="col-span-full empty:hidden">
+          <WeekdayFilter
+            matchDays={team.matchDays}
+            selected={weekdays}
+            onChange={setWeekdays}
+          />
+        </div>
       </div>
 
       <div className="grid items-start gap-gutter-lg lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

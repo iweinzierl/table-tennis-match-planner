@@ -230,6 +230,13 @@ test("match days are ranked by strength", async ({ page }, testInfo) => {
   await expect(rows.nth(44)).toContainText("Nicht spielbar");
   await expectNoHorizontalScrolling(page);
 
+  // The blocked holidays leave 15 Mondays and 15 Fridays.
+  await page.getByText("Mo", { exact: true }).click();
+  await page.getByText("Fr", { exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "30 Spieltage" }),
+  ).toBeVisible();
+
   await page.getByLabel("Besetzung").selectOption("Mit Ausfällen");
   await expect(page.getByRole("heading", { name: "1 Spieltag" })).toBeVisible();
   // The same details are in the list or, on large screens, next to it.
@@ -279,6 +286,8 @@ test("the coach plans the league meeting", async ({ page }, testInfo) => {
     .filter({ visible: true });
   await matches.getByRole("button", { name: /SV Adler/ }).click();
   await expect(days.getByRole("listitem").first()).toContainText("Gemerkt");
+  await page.getByText("Mi", { exact: true }).filter({ visible: true }).click();
+  await expect(days.getByText(/^(Mo|Fr)\.,/)).toHaveCount(0);
   await days
     .getByRole("button", { name: "Mi., 13. Januar vereinbaren" })
     .click();

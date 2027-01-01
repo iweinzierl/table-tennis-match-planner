@@ -88,6 +88,7 @@ export const de = {
     text: "Trage zuerst deine Spieler und die Halbserie ein. Danach sammelst du die Abwesenheiten und siehst hier die Spieltage.",
     goToSetup: "Mannschaft einrichten",
   },
+  weekdayFilter: "Wochentage (ohne Auswahl alle)",
   strength: {
     title: "Spieltage nach Stärke",
     text: (lineupSize: number) =>

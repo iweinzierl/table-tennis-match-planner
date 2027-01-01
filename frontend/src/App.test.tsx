@@ -564,6 +564,14 @@ test("filters and sorts match days", async () => {
   choose(messages.strength.filter, "unplayable");
   expect(shownDays()).toEqual(["8. Januar"]);
 
+  choose(messages.strength.filter, "all");
+  click(screen.getByLabelText("Freitag"));
+  expect(shownDays()).toEqual(["8. Januar", "15. Januar"]);
+  click(screen.getByLabelText("Montag"));
+  expect(shownDays()).toHaveLength(4);
+  click(screen.getByLabelText("Freitag"));
+  expect(shownDays()).toEqual(["4. Januar", "11. Januar"]);
+
   const summary = screen.getByRole("region", {
     name: messages.strength.summary,
   });
@@ -639,6 +647,9 @@ test("agrees on dates one match after the other", async () => {
     "Fr., 15. Januar vereinbaren",
     "Mo., 11. Januar vereinbaren",
   ]);
+  click(list.getByLabelText("Montag"));
+  expect(agreeButtons(list)).toEqual(["Mo., 11. Januar vereinbaren"]);
+  click(list.getByLabelText("Montag"));
   type(list.getByLabelText(messages.meeting.mode.label), "all");
   expect(agreeButtons(list)).toHaveLength(3);
 

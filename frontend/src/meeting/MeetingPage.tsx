@@ -8,9 +8,10 @@ import { IncompleteSetup } from "../components/IncompleteSetup";
 import { Loaded } from "../components/Loaded";
 import { PageTitle } from "../components/Page";
 import { formatNumber, messages } from "../i18n";
+import type { CandidateFilter } from "./candidates";
 import { MatchCard } from "./MatchCard";
 import { MatchForm } from "./MatchForm";
-import { type CandidateFilter, MatchPanel } from "./MatchPanel";
+import { MatchPanel } from "./MatchPanel";
 import { ScheduleExport } from "./ScheduleExport";
 import { scheduleText } from "./scheduleText";
 import { usePlan } from "./usePlan";
@@ -49,6 +50,7 @@ function Meeting({
   const [candidateFilter, setCandidateFilter] = useState<CandidateFilter>({
     onlyBest: true,
     month: "all",
+    weekdays: [],
   });
   // undefined: the coach has not chosen yet. null: closed by the coach.
   const [selectedId, setSelectedId] = useState<number | null>();
