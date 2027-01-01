@@ -9,6 +9,7 @@ export const de = {
   nav: {
     label: "Bereiche",
     responses: "Rückmeldungen",
+    strength: "Spieltage",
     setup: "Mannschaft",
   },
   login: {
@@ -82,13 +83,59 @@ export const de = {
     matchDays: (count: number) =>
       count === 1 ? "1 möglicher Spieltag" : `${count} mögliche Spieltage`,
   },
+  incomplete: {
+    text: "Trage zuerst deine Spieler und die Halbserie ein. Danach sammelst du die Abwesenheiten und siehst hier die Spieltage.",
+    goToSetup: "Mannschaft einrichten",
+  },
+  strength: {
+    title: "Spieltage nach Stärke",
+    text: (lineupSize: number) =>
+      lineupSize === 1
+        ? "Die Stärke ist der TTR-Wert des besten verfügbaren Spielers."
+        : `Die Stärke ist der TTR-Durchschnitt der ${lineupSize} besten verfügbaren Spieler.`,
+    unconfirmedPlayers: (names: string) =>
+      `Noch nicht bestätigt: ${names}. Wer nicht geantwortet hat, zählt als verfügbar.`,
+    summary: "Zusammenfassung",
+    category: {
+      full: "Alle dabei",
+      reduced: "Mit Ausfällen",
+      unplayable: "Nicht spielbar",
+    },
+    days: (count: number) => (count === 1 ? "1 Tag" : `${count} Tage`),
+    best: (ttr: string) => `Stärke ${ttr}`,
+    weakest: (ttr: string) => `Mindestens ${ttr}`,
+    tooFew: (lineupSize: number) => `Weniger als ${lineupSize} Spieler`,
+    filter: "Besetzung",
+    all: "Alle Spieltage",
+    month: "Monat",
+    allMonths: "Alle Monate",
+    sort: "Sortierung",
+    byStrength: "Stärkste zuerst",
+    byDate: "Nach Datum",
+    list: (count: number) =>
+      count === 1 ? "1 Spieltag" : `${count} Spieltage`,
+    noMatch: "Zu dieser Auswahl gibt es keinen Spieltag.",
+    missing: (names: string) => `Es fehlt: ${names}`,
+    missingMany: (names: string) => `Es fehlen: ${names}`,
+    unconfirmed: "Unbestätigt",
+    available: (available: number, total: number) =>
+      `${available} von ${total} Spielern verfügbar`,
+    strength: "Stärke (TTR)",
+    availableLabel: "Verfügbar",
+    lineup: "Aufstellung",
+    select: "Wähle einen Spieltag, um die Aufstellung zu sehen.",
+    role: {
+      plays: "Spielt",
+      // On days with too few players, nobody is in a lineup.
+      available: "Verfügbar",
+      substitute: "Ersatz",
+      unavailable: "Fehlt",
+    },
+  },
   responses: {
     title: "Rückmeldungen",
     answered: (count: number, total: number) =>
       `${count} von ${total} Spielern haben geantwortet`,
-    incomplete:
-      "Trage zuerst deine Spieler und die Halbserie ein. Danach sammelst du hier die Abwesenheiten.",
-    goToSetup: "Mannschaft einrichten",
     status: {
       missing: "Offen",
       outdated: "Erneut fragen",

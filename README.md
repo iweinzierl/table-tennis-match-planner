@@ -16,6 +16,7 @@ stores its data in PostgreSQL. Pending database migrations run at startup.
 | `internal/account` | Coach accounts, login and sessions |
 | `internal/planning` | Team, players, half-season and match days |
 | `internal/availability` | Personal player links and the dates players cannot play |
+| `internal/strength` | Ranks match days by team strength |
 | `internal/store` | SQL queries and the code sqlc generates from them |
 | `internal/database` | Connection and migrations |
 | `internal/web` | Embeds the frontend build |

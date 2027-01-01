@@ -6,10 +6,23 @@ import (
 	"strings"
 
 	"github.com/iweinzierl/table-tennis-match-planner/internal/availability"
+	"github.com/iweinzierl/table-tennis-match-planner/internal/strength"
 )
 
 func (a *api) getOverview(_ http.ResponseWriter, r *http.Request, coachID int64) (any, error) {
 	return a.availability.Overview(r.Context(), coachID)
+}
+
+// getStrength answers with the overview and its match days, strongest first.
+func (a *api) getStrength(_ http.ResponseWriter, r *http.Request, coachID int64) (any, error) {
+	overview, err := a.availability.Overview(r.Context(), coachID)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		availability.Overview
+		Ranking []strength.Day `json:"ranking"`
+	}{overview, strength.Rank(overview)}, nil
 }
 
 func (a *api) answerAsCoach(w http.ResponseWriter, r *http.Request, coachID int64) (any, error) {

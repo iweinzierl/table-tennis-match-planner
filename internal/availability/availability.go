@@ -59,7 +59,9 @@ type Sheet struct {
 // Overview shows a coach the responses of the whole team.
 type Overview struct {
 	Schedule
-	Players []PlayerStatus `json:"players"`
+	// LineupSize is the number of players in a match.
+	LineupSize int            `json:"lineupSize"`
+	Players    []PlayerStatus `json:"players"`
 }
 
 // PlayerStatus is one player in the overview. Response is nil while the
@@ -67,8 +69,14 @@ type Overview struct {
 type PlayerStatus struct {
 	ID       int64     `json:"id"`
 	Name     string    `json:"name"`
+	TTR      int       `json:"ttr"`
 	HasLink  bool      `json:"hasLink"`
 	Response *Response `json:"response"`
+}
+
+// IsConfirmed reports whether the player has answered for all match days.
+func (p PlayerStatus) IsConfirmed() bool {
+	return p.Response != nil && !p.Response.Outdated
 }
 
 // Answer is the input of a player, or of the coach on the player's behalf.
@@ -142,17 +150,18 @@ func (s *Service) Overview(ctx context.Context, coachID int64) (Overview, error)
 			return err
 		}
 		overview.Schedule = schedule
+		overview.LineupSize = int(team.LineupSize)
 		responses, err := loadResponses(ctx, queries, halfSeasonID, schedule.MatchDays)
 		if err != nil {
 			return err
 		}
-		players, err := queries.ListPlayerLinks(ctx, team.ID)
+		players, err := queries.ListPlayerStatus(ctx, team.ID)
 		if err != nil {
 			return fmt.Errorf("read players: %w", err)
 		}
 		for _, p := range players {
 			overview.Players = append(overview.Players,
-				PlayerStatus{ID: p.ID, Name: p.Name, HasLink: p.HasLink, Response: responses[p.ID]})
+				PlayerStatus{ID: p.ID, Name: p.Name, TTR: int(p.Ttr), HasLink: p.HasLink, Response: responses[p.ID]})
 		}
 		return nil
 	})

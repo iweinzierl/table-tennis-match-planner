@@ -193,6 +193,60 @@ test("a player reports dates and the coach sees them", async ({
   expect(problems).toEqual([]);
 });
 
+test("match days are ranked by strength", async ({ page }, testInfo) => {
+  const problems = watchProblems(page);
+  await login(page, createCoach());
+  await expect(page.getByText("Trage zuerst deine Spieler")).toBeVisible();
+  const names = [
+    "Lukas Weber",
+    "Tobias Richter",
+    "Marc Hofmann",
+    "Jan Becker",
+    "Felix Klein",
+  ];
+  await createTeam(page, names);
+  // Lukas misses 4 January; too few are left on 6 January. Felix is silent.
+  await page.evaluate(async () => {
+    const { players } = await (await fetch("/api/availability")).json();
+    const missing = [["2027-01-04", "2027-01-06"], ["2027-01-06"], [], []];
+    for (const [index, unavailable] of missing.entries()) {
+      await fetch(`/api/availability/${players[index].id}`, {
+        method: "PUT",
+        body: JSON.stringify({ note: "", unavailable }),
+      });
+    }
+  });
+  await page.getByRole("link", { name: "Spieltage" }).click();
+
+  await expect(
+    page.getByText("Noch nicht bestätigt: Felix Klein"),
+  ).toBeVisible();
+  const ranking = page.getByRole("region", { name: "45 Spieltage" });
+  const rows = ranking.getByRole("button");
+  await expect(rows).toHaveCount(45);
+  await expect(rows.first()).toContainText("1.625");
+  await expect(rows.nth(43)).toContainText("4. Januar");
+  await expect(rows.nth(43)).toContainText("Es fehlt: Lukas Weber");
+  await expect(rows.nth(44)).toContainText("Nicht spielbar");
+  await expectNoHorizontalScrolling(page);
+
+  await page.getByLabel("Besetzung").selectOption("Mit Ausfällen");
+  await expect(page.getByRole("heading", { name: "1 Spieltag" })).toBeVisible();
+  // The same details are in the list or, on large screens, next to it.
+  const lineup = page
+    .getByRole("list", { name: "Aufstellung" })
+    .filter({ visible: true });
+  await expect(lineup).toHaveCount(1);
+  await expect(lineup.getByRole("listitem").first()).toContainText("Fehlt");
+  await expect(lineup.getByRole("listitem").last()).toContainText("Spielt");
+  await expectNoHorizontalScrolling(page);
+  await page.screenshot({
+    path: testInfo.outputPath("strength.png"),
+    fullPage: true,
+  });
+  expect(problems).toEqual([]);
+});
+
 test("dragging the mouse marks several days", async ({ page, isMobile }) => {
   test.skip(isMobile, "needs a mouse");
   await login(page, createCoach());

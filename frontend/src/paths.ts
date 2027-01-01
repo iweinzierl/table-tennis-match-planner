@@ -3,6 +3,7 @@ const playerPrefix = "/rueckmeldung/";
 /** The pages of the coach. Any other path shows the responses. */
 export const paths = {
   responses: "/",
+  strength: "/spieltage",
   setup: "/mannschaft",
   player: (id: number) => `${playerPrefix}${id}`,
   playerIdOf: (path: string): number | undefined => {

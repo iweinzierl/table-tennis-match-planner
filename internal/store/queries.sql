@@ -86,8 +86,8 @@ SELECT p.id, p.name, p.team_id, t.name AS team_name
 FROM players p JOIN teams t ON t.id = p.team_id
 WHERE p.id = @player_id AND t.coach_id = @coach_id;
 
--- name: ListPlayerLinks :many
-SELECT id, name, (link_token_hash IS NOT NULL)::boolean AS has_link
+-- name: ListPlayerStatus :many
+SELECT id, name, ttr, (link_token_hash IS NOT NULL)::boolean AS has_link
 FROM players WHERE team_id = @team_id ORDER BY position;
 
 -- name: ListResponses :many

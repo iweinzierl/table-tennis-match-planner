@@ -315,27 +315,33 @@ func (q *Queries) ListBlockedPeriods(ctx context.Context, halfSeasonID int64) ([
 	return items, nil
 }
 
-const listPlayerLinks = `-- name: ListPlayerLinks :many
-SELECT id, name, (link_token_hash IS NOT NULL)::boolean AS has_link
+const listPlayerStatus = `-- name: ListPlayerStatus :many
+SELECT id, name, ttr, (link_token_hash IS NOT NULL)::boolean AS has_link
 FROM players WHERE team_id = $1 ORDER BY position
 `
 
-type ListPlayerLinksRow struct {
+type ListPlayerStatusRow struct {
 	ID      int64
 	Name    string
+	Ttr     int32
 	HasLink bool
 }
 
-func (q *Queries) ListPlayerLinks(ctx context.Context, teamID int64) ([]ListPlayerLinksRow, error) {
-	rows, err := q.db.Query(ctx, listPlayerLinks, teamID)
+func (q *Queries) ListPlayerStatus(ctx context.Context, teamID int64) ([]ListPlayerStatusRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerStatus, teamID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListPlayerLinksRow
+	var items []ListPlayerStatusRow
 	for rows.Next() {
-		var i ListPlayerLinksRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.HasLink); err != nil {
+		var i ListPlayerStatusRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Ttr,
+			&i.HasLink,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
